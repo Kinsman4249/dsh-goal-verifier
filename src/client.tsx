@@ -42,12 +42,12 @@ import type {
 const { useCallback, useEffect, useRef, useState } = React
 
 interface GoalProjectionValue {
+  readonly roundsStarted?: number
+  readonly updatedAt?: number
+  readonly createdAt?: number
   readonly goal?: {
     readonly id?: string
     readonly phase?: string
-    readonly createdAt?: number
-    readonly updatedAt?: number
-    readonly roundsStarted?: number
     readonly maxGoalRounds?: number
   } | null
 }
@@ -153,6 +153,7 @@ export const LABELS_ZH = {
   modelLoadError: '无法读取目标检验模型配置',
   modelSaveError: '保存目标检验模型配置失败',
   verifyIteration: (count: number) => `第 ${count} 次迭代`,
+  verifyRetry: (n: number) => `（第 ${n} 次重试）`,
   verifyChecking: '目标校验中',
   verifyComplete: '目标已完成，任务结束',
   verifyIncomplete: '目标未完成，任务继续',
@@ -220,6 +221,7 @@ export const LABELS_EN = {
   modelLoadError: 'Failed to load goal verification model settings',
   modelSaveError: 'Failed to save goal verification model settings',
   verifyIteration: (count: number) => `Iteration ${count}`,
+  verifyRetry: (n: number) => ` (retry ${n})`,
   verifyChecking: 'Verifying goal',
   verifyComplete: 'Goal complete, ending task',
   verifyIncomplete: 'Goal incomplete, continuing',
@@ -706,6 +708,7 @@ function sameTurnVerifications(
     if (a.id !== b.id
       || a.outcome !== b.outcome
       || a.iteration !== b.iteration
+      || a.retryCount !== b.retryCount
       || a.turn !== b.turn
       || a.provider !== b.provider
       || a.model !== b.model
@@ -824,11 +827,11 @@ export function normalizeGoalProjection(projection: GoalProjectionValue | null |
   const raw = projection?.goal
   if (raw === undefined || raw === null) return null
   if (typeof raw.id !== 'string' || raw.id.length === 0) return null
-  const createdAt = finiteNumber(raw.createdAt)
-  const roundsStarted = nonNegativeInteger(raw.roundsStarted)
+  const createdAt = finiteNumber(projection?.createdAt)
+  const roundsStarted = nonNegativeInteger(projection?.roundsStarted)
   const maxGoalRounds = positiveInteger(raw.maxGoalRounds)
   if (createdAt === undefined || roundsStarted === undefined || maxGoalRounds === undefined) return null
-  const rawUpdatedAt = finiteNumber(raw.updatedAt)
+  const rawUpdatedAt = finiteNumber(projection?.updatedAt)
   const updatedAt = rawUpdatedAt !== undefined && rawUpdatedAt >= createdAt ? rawUpdatedAt : createdAt
   return {
     id: raw.id,
@@ -1140,7 +1143,7 @@ export function GoalVerificationDividerItem({
   const [expanded, setExpanded] = useState(defaultExpanded)
   const running = record.outcome === 'running'
   const iterationText = labels.verifyIteration(record.iteration)
-  const statusText = outcomeLabelFor(record.outcome, labels)
+  const statusText = outcomeLabelFor(record.outcome, labels) + (record.retryCount ? labels.verifyRetry(record.retryCount) : '')
   const routeText = formatVerificationRoute(record)
   const durationText = formatVerificationDuration(record.startedAt, record.finishedAt)
   const hasDetails = running || Boolean(record.reason || record.continuationPrompt || record.nextAction || routeText || durationText)

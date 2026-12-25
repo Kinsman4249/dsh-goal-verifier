@@ -280,12 +280,20 @@ export function installGoalVerifierDriver(
   function buildSnapshot(sessionId: string, itemsOverride?: WakeupItem[]): GoalVerifierStatusSnapshot {
     const agent = ctx.agents.get(sessionId as SessionId)
     const records = verificationStore.list(sessionId)
+    // Older stores incremented iteration for every manual retry. Project the
+    // timeline by work turn without rewriting persisted IDs or review evidence.
+    const counters = new Map<string, { turn: number; iteration: number; retryCount: number }>()
     const verifications = records.map(({ workSummaries, ...record }) => {
+      const prior = counters.get(record.goalId)
+      const sameTurn = prior && prior.turn === record.turn
+      const iteration = sameTurn ? prior.iteration : (prior?.iteration ?? 0) + 1
+      const retryCount = sameTurn ? prior.retryCount + 1 : 0
+      counters.set(record.goalId, { turn: record.turn, iteration, retryCount })
       const recovered = agent && record.outcome === 'incomplete' && !record.handoffRows && !record.nextAction
         ? (stateFor(agent).recoveredHandoffs ??= recoverHandoffs(agent.session.snapshotEvents(), records)).get(record.id)
         : undefined
       return {
-        ...record, ...recovered,
+        ...record, ...recovered, iteration, retryCount,
         ...workSummaries?.length ? { compactions: workSummaries.map(({ text, ...metadata }) => metadata) }
           : record.outcome === 'running' ? { compacting: true } : {},
       }

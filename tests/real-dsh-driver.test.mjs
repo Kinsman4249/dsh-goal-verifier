@@ -1238,7 +1238,7 @@ describe('goal turn-end context pressure', () => {
 
   it('continues with a fresh handoff after resuming a malformed verdict', async () => {
     let reviews = 0
-    const { ctx, agent, adapter } = await createRealHarness(opts => {
+    const { ctx, agent, adapter, routes } = await createRealHarness(opts => {
       if (opts.purpose !== 'goal-verifier') return textChunks('work')
       if (++reviews <= 2) return textChunks('invalid')
       return reviews === 3 ? resumeWork() : verified()
@@ -1247,6 +1247,8 @@ describe('goal turn-end context pressure', () => {
     await waitFor(() => ctx.goals.get(agent)?.phase === 'blocked')
     ctx.goals.resume(agent, ctx.goals.get(agent))
     await waitFor(() => ctx.goals.get(agent)?.phase === 'complete')
+    const { body } = await fetchStatus(routes, agent.session.id)
+    assert.deepEqual(body.verifications.map(v => [v.iteration, v.retryCount]), [[1, 0], [1, 1], [2, 0]])
     assert.equal(reviews, 4)
     assert.equal(adapter.summaries.length, 2)
     assert.equal(adapter.requests[3].purpose, 'goal-verifier')

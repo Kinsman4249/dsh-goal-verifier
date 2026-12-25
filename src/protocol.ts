@@ -64,6 +64,8 @@ export interface GoalVerificationRecord {
   readonly revision: number
   /** 1-based verification iteration counter owned by the verifier lifecycle per goalId. */
   readonly iteration: number
+  /** Manual verification retries within this work turn, derived for display. */
+  readonly retryCount?: number
   /** 1-based DSH Turn number that just completed and anchors this divider. */
   readonly turn: number
   /** Current verification state or terminal outcome. */

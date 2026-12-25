@@ -219,7 +219,7 @@ describe('HTTP / SSE wait-status API and Client UI bundle', () => {
         id: 'g1:iter:1',
         goalId: 'g1',
         revision: 1,
-        iteration: 1,
+        iteration: 1, retryCount: 1,
         turn: 1,
         outcome: 'running',
         provider: 'zai',
@@ -229,7 +229,7 @@ describe('HTTP / SSE wait-status API and Client UI bundle', () => {
       labels: client.LABELS_ZH,
     }))
     assert.match(runningHtml, /第 1 次迭代/)
-    assert.match(runningHtml, /目标校验中/)
+    assert.match(runningHtml, /目标校验中（第 1 次重试）/)
     assert.match(runningHtml, /dgv-divider-label-running/)
     assert.doesNotMatch(runningHtml, /dgv-divider-icon/)
 

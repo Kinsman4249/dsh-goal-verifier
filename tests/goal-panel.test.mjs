@@ -206,7 +206,7 @@ describe('Goal Session Panel projection and view', () => {
     assert.equal(client.normalizeGoalProjection(undefined), null)
     assert.equal(client.normalizeGoalProjection({ goal: null }), null)
     const normalized = client.normalizeGoalProjection({
-      goal: { id: 'g1', phase: 'active', createdAt: 10, updatedAt: 20, roundsStarted: 2, maxGoalRounds: 5 },
+      goal: { id: 'g1', phase: 'active', maxGoalRounds: 5 }, createdAt: 10, updatedAt: 20, roundsStarted: 2,
     })
     assert.deepEqual({ ...normalized }, {
       id: 'g1',
