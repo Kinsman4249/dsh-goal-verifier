@@ -68,3 +68,18 @@ https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier.git
 - [DeepSeek Harness 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/tree/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/goal) · 续跑调度部分改编自原生 Goal 驱动，保留 [DeepSeek 的 MIT 声明](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/docs/THIRD_PARTY_NOTICES.md)。
 - [Codex ef5c017](https://github.com/openai/codex/tree/ef5c0178b76343c8727a907f4ea56066b95fc2a7/codex-rs/ext/goal) · 参考持续执行和完成审计设计。[Apache-2.0](https://github.com/openai/codex/blob/ef5c0178b76343c8727a907f4ea56066b95fc2a7/LICENSE)
 - [ZCode 4.2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/runtime/methods/target-completion-verification.ts) · 参考独立校验和对话内校验记录设计。[Apache-2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/LICENSE)
+
+## Local fork
+
+This repo is the Kinsman4249 fork of `iBobby-DSH-Plugins/dsh-goal-verifier`.
+`origin` is the fork and `upstream` is the base repo. The fork is pinned at
+upstream commit `a5bdee1`, package version 0.2.1. No local code changes yet.
+
+Install it as a local DSH bundle:
+
+```bash
+dsh plugin --profile <profile> add ~/github/dsh-goal-verifier
+```
+
+It declares `engines.dsh` for 0.3.0-rc.1/rc.2/rc.4 only; rc.5 rejects it.
+Refresh only when a DSH update causes an incompatibility; see `AGENTS.md`.
