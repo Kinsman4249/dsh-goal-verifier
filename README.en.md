@@ -4,7 +4,7 @@
 
 Keep the main agent working while a separate verifier checks completion and plans the next steps.
 
-DSH 0.3.0-rc.4 verified by source review, automated checks and isolated Web loading. Desktop testing on this version is pending.
+DSH 0.3.0-rc.4 verified by source review, automated checks and isolated Web loading. The Kinsman4249 fork also supports 0.3.0-rc.5: 87 tests pass against the rc.5 runtime packages and the bundle loads on macOS rc.5 Desktop.
 
 Plugin Node.js range `^22.19.0 || >=24.0.0`
 

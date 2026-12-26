@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.1-local.2] - 2026-12-26
+
+### Changed
+
+- Widened `engines.dsh` and DSH peer ranges to include `0.3.0-rc.5`.
+- Verified against rc.5 runtime packages (87 tests pass) and installed the
+  bundle on the macOS rc.5 Desktop profile alongside `dsh-goal-watchdog`.
+
 ## [0.2.1-local.1] - 2026-12-25
 
 ### Added
