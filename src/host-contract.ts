@@ -108,6 +108,7 @@ export interface PromptSectionLike {
 }
 
 export interface SystemPromptServiceLike {
+  context(section: PromptSectionLike & { required: boolean; interpolate: boolean }): () => void
   section(section: PromptSectionLike): () => void
   getSectionOrder(name: string): number
 }

@@ -18,3 +18,4 @@ declare const __PROMPT_GOAL_WORK_SUMMARY__: string
 declare const __PROMPT_GOAL_STARTUP__: string
 declare const __PROMPT_GOAL_TODO_DESCRIPTION__: string
 declare const __PROMPT_GOAL_TODO_REMINDER__: string
+declare const __PROMPT_GOAL_TODO_CONTINUATION__: string

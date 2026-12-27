@@ -30,6 +30,10 @@ Startup compaction uses the native DSH progress row and summary sidebar. With th
 
 While the goal runs, the main agent’s prompt and native `todo_write` description require full coverage, separate items for independently testable cases and a complete list on every update. Pausing, ending or clearing the goal restores the description. If DSH already sends stale TODO reminders, the plugin adapts their wording at the same interval. When the tool is unavailable the agent keeps an internal plan. The plugin imposes no TODO call restrictions and requires no changes to project TODO files.
 
+When the current goal has pending or in-progress items, the plugin buffers the main agent’s output until it sees a tool call or the response ends. A normal text-only stop triggers a retry in the same step with the checklist and the existing system prompt. Discarded replies stay out of chat, the session log and verifier input. They still consume tokens. Progress and reasoning may appear later while the plugin waits for a tool call.
+
+Queued messages and automatic wakeups take priority. An immediate second stop goes to the verifier. Successful work with another tool can allow another retry, up to three per turn. Editing the objective invalidates the previous list. A fully completed list follows the usual verification path.
+
 ![Verifier accepts the calendar headings](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-goal-verifier/main/docs/images/verified-goal.webp)
 
 Click “Context compacted” before the goal review to open the work summary in the DSH sidebar. Expand “Continuing goal” to read the verifier’s continuation prompt. The main model resumes with the handoff and current objective. The work summary stays out of its next request.

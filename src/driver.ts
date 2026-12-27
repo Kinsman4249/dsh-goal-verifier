@@ -16,7 +16,8 @@
 import { isDeepStrictEqual } from 'node:util'
 /** Cordis FiberState.ACTIVE numeric value (PENDING=0, LOADING=1, ACTIVE=2). */
 const FIBER_STATE_ACTIVE = 2
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import type { AssistantStreamFrame, RequestFinishAction, RequestFinishPayload } from '@deepseek-ai/dsh-agent'
+import { createUserMessage, isAgentLoopRequest } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
 import type { GoalMessageSource } from '@deepseek-ai/dsh-goal'
 import type {
@@ -45,6 +46,7 @@ import { drivable, goalExecutionActive, isPlanModeActive } from './host-contract
 import { beginStartup, recoverHandoffs, commitHandoff, summarizeGoalStartup, PendingSummaries, useGoalCheckpoint } from './goal-compaction.js'
 import type { Handoff } from './goal-compaction.js'
 import { AdjustmentLog, RequestLog } from './adjustment-log.js'
+import { GoalTodoGuard } from './goal-todo.js'
 import { GoalAdjustments } from './goal-adjustment.js'
 import { ObjectiveDelivery, isObjectiveContext } from './objective.js'
 import { createVerificationStore } from './verification-store.js'
@@ -72,6 +74,7 @@ interface RoundAttempt extends RoundIdentity {
 
 interface DriverState {
   readonly agent: Agent
+  readonly todo: GoalTodoGuard
   readonly objective: ObjectiveDelivery
   startupGoal?: GoalRef['id']
   startupAbort?: AbortController
@@ -232,6 +235,7 @@ export function installGoalVerifierDriver(
     if (existing !== undefined) return existing
     const state: DriverState = {
       agent,
+      todo: new GoalTodoGuard(),
       objective: new ObjectiveDelivery(),
       summaries: new PendingSummaries(errorLog),
       adjustments: new GoalAdjustments(ctx, agent, () => activeObjective(state), resolveVerifierConfig, adjustmentLog),
@@ -801,6 +805,14 @@ export function installGoalVerifierDriver(
     },
   })
 
+  prompt?.context({
+    name: 'goal-todo-continuation', order: 1000, required: true, interpolate: false,
+    text: ({ agent } = {}) => {
+      const state = agent && states.get(agent)
+      return state && activeObjective(state) ? state.todo.context() : ''
+    },
+  })
+
   prompt?.section({
     name: 'goal-verifier:repeated-observation',
     order: prompt.getSectionOrder('TOOL_GOAL') + 2,
@@ -952,6 +964,7 @@ export function installGoalVerifierDriver(
       if (agent === undefined || agent.session !== session) return
       const state = stateFor(agent)
       if (event.type !== 'plan/mode') {
+        state.todo.observe(event)
         state.objective.observe(event, session)
         if (event.type === 'compaction/start') state.compactionOpen = event.data.turn === null ? 'manual' : 'automatic'
         if (event.type === 'compaction/end') {
@@ -979,6 +992,10 @@ export function installGoalVerifierDriver(
           return
         }
         case 'tool/result':
+          if (state.pendingTool && state.pendingTool.data.callId === event.data.message.source.callId
+            && !event.data.message.isError && !['todo_write', 'get_goal'].includes(state.pendingTool.data.name)) {
+            state.todo.worked()
+          }
           observeToolResult(state, event)
           return
         case 'plan/mode': {
@@ -1051,6 +1068,13 @@ export function installGoalVerifierDriver(
         && source.round === goal.roundsStarted + 1
     }
 
+    ctx.on('agent/assistant-stream', ({ agent, frame }: { agent: Agent; frame: AssistantStreamFrame }) => {
+      if (frame.type === 'start') states.get(agent)?.todo.start(frame.attemptId)
+    })
+
+    ctx.on('agent/request-finish', async (payload: RequestFinishPayload, next: () => Promise<RequestFinishAction>) =>
+      states.get(payload.agent)?.todo.finish(payload) ?? next(), { prepend: true })
+
     // Native pressure and overflow recovery share the
     // same session transaction. Leave explicit /compact and other calls alone.
     ctx.on('llm/stream', (request: GenerateOptions, next: () => AsyncIterable<StreamChunk>) => {
@@ -1059,7 +1083,20 @@ export function installGoalVerifierDriver(
         const state = agent && states.get(agent)
         if (state?.compactionOpen === 'automatic' && activeObjective(state)) useGoalCheckpoint(request)
       }
-      return next()
+      if (!prompt || !request.sessionId || !isAgentLoopRequest(request)) return next()
+      const agent = ctx.agents.get(request.sessionId)
+      const state = agent && states.get(agent)
+      const goal = state && activeObjective(state)
+      if (!agent || !state || !goal) return next()
+      return state.todo.wrap(agent.session, goal, next(), async () => {
+        if (request.signal?.aborted || agent.inbox.nextStep.length || agent.inbox.nextTurn.length) return false
+        await state.adjustments.settle(request.signal)
+        if ((await waitSources.collect(agent)).length) return false
+        const current = activeObjective(state)
+        return !request.signal?.aborted && states.get(agent) === state && !state.compactionOpen
+          && !agent.inbox.nextStep.length && !agent.inbox.nextTurn.length
+          && current?.id === goal.id && current.revision === goal.revision
+      })
     })
 
     // User input is delivered normally. Only the stopping boundary waits for

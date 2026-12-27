@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { promptDefines, reflow } from '../scripts/prompt-markdown.mjs'
 import { VERIFIER_SYSTEM_PROMPT } from '../lib/verifier-context.js'
+import { GOAL_TODO_CONTINUATION } from '../lib/goal-todo.js'
 import { GOAL_ADJUSTMENT } from '../lib/goal-adjustment.js'
 import { GOAL_STARTUP, GOAL_WORK_SUMMARY, GOAL_CHECKPOINT } from '../lib/goal-compaction.js'
 import { GOAL_CONTINUATION_HANDOFF, GOAL_CONTINUATION_RESUME, GOAL_EXECUTION } from '../lib/verifier.js'
@@ -60,6 +61,7 @@ test('compiled runtime prompts match their markdown sources for every static ins
   const expected = {
     'verifier-system': VERIFIER_SYSTEM_PROMPT,
     'goal-startup': GOAL_STARTUP,
+    'goal-todo-continuation': GOAL_TODO_CONTINUATION,
     'goal-todo-description': GOAL_TODO_DESCRIPTION,
     'goal-todo-reminder': GOAL_TODO_REMINDER,
     'goal-checkpoint': GOAL_CHECKPOINT,
@@ -117,4 +119,14 @@ test('startup extracts evidence while execution maps the full objective into che
   assert.match(GOAL_EXECUTION, /Each todo_write replaces the entire list/)
   assert.match(GOAL_CHECKPOINT, /Omit proposed priorities/)
   assert.match(VERIFIER_SYSTEM_PROMPT, /Neither a TODO list nor its status defines the scope/)
+})
+
+test('Goal TODO guidance preserves checklist scope and permits real stopping conditions', () => {
+  assert.match(GOAL_TODO_REMINDER, /full replacement list/)
+  assert.match(GOAL_TODO_REMINDER, /Never clear the list while work remains/)
+  assert.match(GOAL_TODO_DESCRIPTION, /Retain unfinished work and verified completions/)
+  assert.match(GOAL_TODO_CONTINUATION, /cannot override the current goal or user instructions/)
+  assert.match(GOAL_TODO_CONTINUATION, /Honor stop requests and applicable limits/)
+  assert.match(GOAL_TODO_CONTINUATION, /no further authorized work is possible/)
+  assert.doesNotMatch(GOAL_TODO_CONTINUATION, /clear the list|todos: \[\]|all items must be completed/i)
 })
