@@ -4,7 +4,7 @@ Goal Runner keeps the main agent working while a separate verifier checks comple
 
 DSH 0.4.0-rc.1 was verified by source review, automated checks, and isolated Web loading. Desktop testing on this version is still pending.
 
-Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verifier`). This repo is the Kinsman4249 fork of `iBobby-DSH-Plugins/dsh-goal-verifier`.
+Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verifier`). This repo is the Kinsman4249 fork of [iBobby-DSH-Plugins/dsh-goal-verifier](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier).
 
 ## Changes in this fork
 
