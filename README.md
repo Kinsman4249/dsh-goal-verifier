@@ -101,8 +101,8 @@ https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier.git
 
 This repo is the Kinsman4249 fork of `iBobby-DSH-Plugins/dsh-goal-verifier`.
 `origin` is the fork and `upstream` is the base repo. The fork is pinned at
-upstream commit `a5bdee1`, package version 0.2.1. Local change: `engines.dsh`
-and DSH peer ranges include 0.3.0-rc.5.
+upstream commit `f34c7ca`, package version 0.6.0. Local changes: fork
+AGENTS/CHANGELOG/README notes and the malware-review directive.
 
 Install it as a local DSH bundle:
 
@@ -110,6 +110,8 @@ Install it as a local DSH bundle:
 dsh plugin --profile <profile> add ~/github/dsh-goal-verifier
 ```
 
-It declares `engines.dsh` for 0.3.0-rc.1/rc.2/rc.4/rc.5. Verified against
-rc.5 runtime packages (87 tests pass) and installed on macOS rc.5 Desktop.
-Refresh only when a DSH update causes an incompatibility; see `AGENTS.md`.
+Upstream 0.6.0 declares `engines.dsh` for 0.4.0-rc.1 and matching peer ranges,
+uses `@deepseek-ai/dsh-llm/types` declarations, handles `detached` job events,
+and adapts summary budgets to 0.4.0-rc.1. Verified against 0.4.0-rc.1 runtime
+packages (129 tests pass). Refresh only when a DSH update causes an
+incompatibility; see `AGENTS.md`.

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.6.0-local.1] - 2026-12-27
+
+### Changed
+
+- Refreshed the fork from upstream main `f34c7ca` (package 0.6.0) and rebased
+  local documentation commits onto it.
+- Upstream 0.6.0 declares `engines.dsh` and peer ranges for 0.4.0-rc.1,
+  declares LLM map entries on `@deepseek-ai/dsh-llm/types`, handles `detached`
+  job events, and adapts summary budgets to the 0.4.0 compaction trigger.
+- Preserved the local fork notes and malware-review directive in `AGENTS.md`.
+- Verified against 0.4.0-rc.1 runtime packages: typecheck passed and 129 tests
+  passed.
+
 ## [0.2.1-local.2] - 2026-12-26
 
 ### Changed

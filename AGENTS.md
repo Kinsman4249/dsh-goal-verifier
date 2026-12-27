@@ -3,9 +3,10 @@
 dsh-goal-verifier is a fork of iBobby-DSH-Plugins/dsh-goal-verifier. `origin` is
 the Kinsman4249 fork, `upstream` is iBobby-DSH-Plugins/dsh-goal-verifier.
 
-Pinned upstream: main, `a5bdee1e9aa3618f6cabb010c5158ce2b2c29f93`, package
-version 0.2.1. Local changes: `engines.dsh` and DSH peer ranges include
-0.3.0-rc.5. Engines accept 0.3.0-rc.1/rc.2/rc.4/rc.5.
+Pinned upstream: main, `f34c7ca12d12b271e3d5cbc80c6a23fb83800a21`, package
+version 0.6.0. Local changes: fork AGENTS/CHANGELOG/README notes and the
+malware-review directive. Upstream 0.6.0 declares `engines.dsh` for
+0.4.0-rc.1 and matching 0.4.0-rc.1 peer ranges.
 
 Commands:
   pnpm install
