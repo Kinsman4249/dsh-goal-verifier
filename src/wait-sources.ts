@@ -9,6 +9,8 @@
  * @module dsh-goal-verifier/wait-sources
  */
 
+import { setTimeout as delay } from 'node:timers/promises'
+import { GOAL_FAILURE } from './errors.js'
 import type {
   Agent,
   HostContext,
@@ -153,34 +155,51 @@ export function createWaitSourcesTracker(ctx: HostContext): WaitSourcesTracker {
     }
   }
 
-  const refreshSchedules = async (): Promise<void> => {
+  let scheduleRevision = 0
+  // The list is Host-wide. Publish only a complete, consistent set of pages.
+  const readSchedules = async () => {
     const schedule = ctx.get('schedule')
-    if (schedule === undefined) {
-      activeSchedulesBySession = new Map()
-      return
-    }
-    try {
-      const result = await schedule.list({ active: true, limit: 500 })
-      const next = new Map<string, ScheduleCatalogEntryLike[]>()
-      for (const task of result.items) {
-        if (task.status !== 'active') continue
-        if (task.target.kind === 'new') continue
-        const targetId = task.target.sessionId
-        const list = next.get(targetId) ?? []
+    const next = new Map<string, ScheduleCatalogEntryLike[]>()
+    if (!schedule) return next
+    const seen = new Set<string>()
+    let total: number | undefined
+    do {
+      const page = await schedule.list({ active: true, limit: 500, offset: seen.size })
+      if (!Number.isSafeInteger(page.total) || page.total < 0 || total !== undefined && page.total !== total
+        || !page.items.length && seen.size < page.total) throw new Error('Incomplete schedule page')
+      total = page.total
+      if (seen.size + page.items.length > total) throw new Error('Invalid schedule total')
+      for (const task of page.items) {
+        if (seen.has(task.id)) throw new Error('Schedule page repeated')
+        seen.add(task.id)
+        if (task.status !== 'active' || task.target.kind === 'new') continue
+        const id = task.target.sessionId
+        const list = next.get(id) ?? []
         list.push(task)
-        next.set(targetId, list)
+        next.set(id, list)
       }
-      activeSchedulesBySession = next
-    } catch (error: unknown) {
-      ctx.logger.warn(`goal-verifier: failed to list active schedules: ${String(error)}`)
+    } while (seen.size < total)
+    return next
+  }
+
+  const refreshSchedules = async (): Promise<void> => {
+    for (let attempt = 0; attempt < 2 && !disposed; attempt++) {
+      const revision = scheduleRevision
+      try {
+        const next = await readSchedules()
+        if (disposed) return
+        if (revision !== scheduleRevision) throw new Error('Schedule changed during read')
+        activeSchedulesBySession = next
+        return
+      } catch {
+        if (!attempt) await delay(150)
+        else throw new Error(GOAL_FAILURE.schedules)
+      }
     }
   }
 
-  const ensureSchedulesLoaded = (): Promise<void> => {
-    if (scheduleRefresh === undefined) {
-      scheduleRefresh = refreshSchedules().finally(() => { scheduleRefresh = undefined })
-    }
-    return scheduleRefresh
+  function ensureSchedulesLoaded(): Promise<void> {
+    return scheduleRefresh ??= refreshSchedules().finally(() => { scheduleRefresh = undefined })
   }
 
   const reconcileExistingSubagents = (): void => {
@@ -205,7 +224,6 @@ export function createWaitSourcesTracker(ctx: HostContext): WaitSourcesTracker {
     }
   }
   reconcileExistingSubagents()
-  void ensureSchedulesLoaded()
 
   const offSubStart = ctx.on('subagent/start', (info: SubagentRunInfoLike) => {
     if (info === undefined || typeof info.runId !== 'string') return
@@ -293,15 +311,16 @@ export function createWaitSourcesTracker(ctx: HostContext): WaitSourcesTracker {
   }
 
   const offSchedule = ctx.on('schedule/changed', () => {
+    scheduleRevision++
     const previousSessions = new Set(activeSchedulesBySession.keys())
-    void refreshSchedules().then(() => {
+    void ensureSchedulesLoaded().then(() => {
       const affected = new Set([...previousSessions, ...activeSchedulesBySession.keys()])
       if (affected.size === 0) {
         emitChange(undefined)
         return
       }
       for (const sessionId of affected) emitChange(sessionId as SessionId)
-    })
+    }, () => emitChange())
   })
 
   const collectFromState = (agent: Agent): WakeupItem[] => {
@@ -370,7 +389,7 @@ export function createWaitSourcesTracker(ctx: HostContext): WaitSourcesTracker {
 
   return {
     async collect(agent: Agent): Promise<WakeupItem[]> {
-      await refreshSchedules()
+      await ensureSchedulesLoaded()
       return collectFromState(agent)
     },
     snapshotSync(agent: Agent): WakeupItem[] {

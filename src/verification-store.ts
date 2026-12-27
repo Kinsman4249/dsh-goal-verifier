@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { safeFailureReason } from './errors.js'
 import { dshHome } from './model-config-store.js'
 import type { GoalVerificationOutcome, GoalVerificationRecord } from './protocol.js'
 
@@ -94,7 +95,10 @@ function sanitizeRecord(raw: unknown, normalizeRunning: boolean): GoalVerificati
   const provider = clampText(r.provider)
   const model = clampText(r.model)
   const reasoningEffort = clampText(r.reasoningEffort)
-  const reason = typeof r.reason === 'string' ? r.reason.trim() : undefined
+  // Older releases stored exception text in failed rows. Do not replay it.
+  const reason = outcome === 'failed' ? safeFailureReason(r.reason)
+    : outcome === 'cancelled' || outcome === 'running' ? undefined
+    : typeof r.reason === 'string' ? r.reason.trim() : undefined
   const continuationPrompt = outcome === 'incomplete' && typeof r.continuationPrompt === 'string'
     ? r.continuationPrompt.trim() : undefined
   const nextAction = outcome === 'incomplete' && typeof r.nextAction === 'string' ? r.nextAction.trim() : undefined
@@ -116,6 +120,9 @@ function sanitizeRecord(raw: unknown, normalizeRunning: boolean): GoalVerificati
           ...Number.isSafeInteger(item.items) && item.items >= 0 ? { items: item.items } : {},
           ...Number.isSafeInteger(item.tokens) && item.tokens >= 0 ? { tokens: item.tokens } : {},
         }] : []) : []
+  const missingSummaryTurns = outcome === 'failed' && Array.isArray(r.missingSummaryTurns)
+    ? [...new Set<number>(r.missingSummaryTurns.filter(n => Number.isSafeInteger(n) && n > 0 && n <= turn))]
+    : []
   const rawFinished = r.finishedAt
   const finishedAt = outcome === 'running'
     ? undefined
@@ -139,6 +146,7 @@ function sanitizeRecord(raw: unknown, normalizeRunning: boolean): GoalVerificati
       && Number.isSafeInteger(r.completionCheckpoint) && r.completionCheckpoint >= 0
       ? { completionCheckpoint: r.completionCheckpoint } : {},
     ...workSummaries.length ? { workSummaries } : {},
+    ...missingSummaryTurns.length ? { missingSummaryTurns } : {},
     ...continuationPrompt ? { continuationPrompt } : {},
     ...nextAction ? { nextAction } : {},
     startedAt,
@@ -207,9 +215,9 @@ export async function writeSessionVerifications(
   }
   const target = verificationStoreFilePath(sessionId, home)
   const dir = dirname(target)
-  await mkdir(dir, { recursive: true })
+  await mkdir(dir, { recursive: true, mode: 0o700 })
   const tmp = join(dir, `.verifications.${process.pid}.${randomBytes(6).toString('hex')}.tmp`)
-  await writeFile(tmp, JSON.stringify(payload, null, 2) + '\n', 'utf8')
+  await writeFile(tmp, JSON.stringify(payload, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' })
   await rename(tmp, target)
 }
 
@@ -220,6 +228,8 @@ export interface VerificationTimelineStore {
   nextIteration(sessionId: string, goalId: string): number
   /** Insert or update one record in place by id; persists settled states asynchronously. */
   upsert(sessionId: string, record: GoalVerificationRecord, persist?: boolean): readonly GoalVerificationRecord[]
+  /** Drop a closed session after pending writes drain. A new read reclaims it. */
+  release(sessionId: string): void
   /** Wait for pending disk writes to settle (useful for graceful teardown & tests). */
   flush(sessionId?: string): Promise<void>
 }
@@ -230,9 +240,11 @@ export function createVerificationStore(options?: {
 }): VerificationTimelineStore {
   const cache = new Map<string, GoalVerificationRecord[]>()
   const writeChains = new Map<string, Promise<void>>()
+  const releasing = new Set<string>()
   const resolveHome = (): string => options?.home ?? dshHome()
 
   function ensureLoaded(sessionId: string): GoalVerificationRecord[] {
+    releasing.delete(sessionId)
     const existing = cache.get(sessionId)
     if (existing !== undefined) {
       // Touch for simple LRU ordering.
@@ -241,14 +253,18 @@ export function createVerificationStore(options?: {
       return existing
     }
     const loaded = readSessionVerificationsSync(sessionId, resolveHome(), options?.warn)
-    if (cache.size >= MAX_CACHED_SESSIONS) {
-      const oldestKey = cache.keys().next().value
-      if (oldestKey !== undefined && !writeChains.has(oldestKey)) {
-        cache.delete(oldestKey)
-      }
-    }
+    trimCache(MAX_CACHED_SESSIONS - 1)
     cache.set(sessionId, loaded)
     return loaded
+  }
+
+  function trimCache(limit: number): void {
+    if (cache.size <= limit) return
+    for (const [id, records] of cache) {
+      if (writeChains.has(id) || records.some(record => record.outcome === 'running')) continue
+      cache.delete(id)
+      if (cache.size <= limit) break
+    }
   }
 
   function schedulePersist(sessionId: string, snapshot: readonly GoalVerificationRecord[]): void {
@@ -264,7 +280,10 @@ export function createVerificationStore(options?: {
       }
     })
     const tracked = next.finally(() => {
-      if (writeChains.get(sessionId) === tracked) writeChains.delete(sessionId)
+      if (writeChains.get(sessionId) !== tracked) return
+      writeChains.delete(sessionId)
+      if (releasing.delete(sessionId)) cache.delete(sessionId)
+      trimCache(MAX_CACHED_SESSIONS)
     })
     writeChains.set(sessionId, tracked)
   }
@@ -299,6 +318,11 @@ export function createVerificationStore(options?: {
         schedulePersist(sessionId, nextList)
       }
       return [...nextList]
+    },
+
+    release(sessionId: string): void {
+      if (writeChains.has(sessionId)) releasing.add(sessionId)
+      else cache.delete(sessionId)
     },
 
     async flush(sessionId?: string): Promise<void> {

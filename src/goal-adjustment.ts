@@ -48,6 +48,7 @@ function parseAdjustment(assembler: BlockAssembler): string | undefined {
  * Manual mutations invalidate the entire queue.
  */
 export class GoalAdjustments {
+  private readonly queued = new Set<string>()
   private pending: { id: string; text: string }[] = []
   private controller?: AbortController
   private attempt?: AbortController
@@ -62,6 +63,7 @@ export class GoalAdjustments {
 
   invalidate(manualEdit = false): void {
     if (manualEdit && this.committing) return
+    this.queued.clear()
     this.pending = []
     this.controller?.abort()
     this.controller = undefined
@@ -69,17 +71,36 @@ export class GoalAdjustments {
     this.task = undefined
   }
 
+  // Inbox text is still editable or removable. Fence the old request now,
+  // but consume only the committed user/message in enqueue().
+  queuedInput(id: string): void {
+    if (!this.current()) return
+    this.queued.add(id)
+    this.attempt?.abort()
+  }
+
+  discardedInput(id: string): void {
+    if (this.queued.delete(id)) this.schedule()
+  }
+
   enqueue(id: string, text: string): void {
-    if (!text.trim() || !this.current()) return
-    this.pending.push({ id, text })
+    this.queued.delete(id)
+    if (text.trim() && this.current() && !this.pending.some(message => message.id === id)) {
+      this.pending.push({ id, text })
+    }
+    this.schedule()
+  }
+
+  private schedule(): void {
     if (this.task) {
       this.attempt?.abort()
       return
     }
+    if (this.queued.size || !this.pending.length) return
     const controller = this.controller = new AbortController()
     this.task = this.ctx.agents.withoutInitiator(async () => {
       try {
-        while (!controller.signal.aborted && this.pending.length) {
+        while (!controller.signal.aborted && !this.queued.size && this.pending.length) {
           // Keep settle() attached to the queue across debounce resets and replacement requests.
           const attempt = this.attempt = new AbortController()
           const signal = AbortSignal.any([controller.signal, attempt.signal])

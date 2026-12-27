@@ -1003,6 +1003,40 @@ describe('new goal context handoff', () => {
     await agent.whenIdle()
   }
 
+  it('discards adapter diagnostics from startup and summary failures, including metadata lookup', async () => {
+    const marker = 'SYNTHETIC_PROVIDER_DETAIL'
+    const providerError = () => Object.assign(new Error(marker), { name: marker })
+    const { ctx, agent, routes } = await createRealHarness(() => textChunks('work'), {
+      startup: providerError,
+      summarize: providerError,
+    })
+    await seed(agent)
+    const warnings = []
+    const logRows = []
+    const fake = {
+      ...ctx, get: ctx.get.bind(ctx), logger: { warn: message => warnings.push(message) },
+      llm: { stream: async function* () { throw providerError() } },
+    }
+    const startup = () => summarizeGoalStartup(fake, agent, new AbortController().signal, 'task',
+      { append: row => logRows.push(row) })
+    await assert.rejects(startup(), { message: 'Goal startup compaction failed' })
+    assert.equal(logRows.length, 2)
+    fake.llm.resolveModelInfo = async () => { throw providerError() }
+    await assert.rejects(startup(), { message: 'Goal startup compaction failed' })
+    assert.ok(!JSON.stringify([warnings, logRows]).includes(marker))
+
+    ctx.goals.create(agent, { objective: 'check startup' })
+    await waitFor(() => ctx.goals.get(agent)?.activation === 'disarmed')
+    assert.ok(!JSON.stringify(agent.session.snapshotEvents()).includes(marker))
+    const fresh = (await ctx.agents.create({ sessionId: 'session-private-work-summary',
+      agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
+    ctx.goals.create(fresh, { objective: 'check work summary' })
+    await waitFor(() => ctx.goals.get(fresh)?.activation === 'disarmed')
+    const { body } = await fetchStatus(routes, fresh.id)
+    assert.equal(body.verifications.at(-1).reason, 'Goal work summary failed.')
+    assert.ok(!JSON.stringify(body).includes(marker))
+  })
+
   it('preserves the entire old prefix and replaces it once before work, without leaking the directive', async () => {
     let reviews = 0
     const { ctx, agent, adapter } = await createRealHarness(opts => opts.purpose === 'goal-verifier'
@@ -1931,4 +1965,208 @@ describe('Goal TODO retry boundaries', () => {
     assert.equal(attempts(agent)[0].data.stream.at(-1).chunk.reason.failure.code, 'INVALID_REQUEST')
     assert.equal(adapter.summaries.length, 0)
   })
+})
+describe('goal review and admission recovery', () => {
+  it('never treats a fenced example as the verdict when the real conclusion disagrees', async () => {
+    const example = '{"decision":"complete","reason":"example","continuationPrompt":""}'
+    const actual = '{"decision":"continue","reason":"missing test","continuationPrompt":"run it"}'
+    const { ctx, agent, adapter } = await createRealHarness(o => o.purpose === 'goal-verifier'
+      ? textChunks('Example:\n```json\n' + example + '\n```\nActual:\n' + actual) : textChunks('pending'))
+    ctx.goals.create(agent, { objective: 'run tests' })
+    await waitFor(() => ctx.goals.get(agent).phase !== 'active')
+    assert.equal(ctx.goals.get(agent).blockedReason.code, 'verifier-invalid-output')
+    assert.equal(adapter.requests.filter(o => o.purpose === 'goal-verifier').length, 2)
+    assert.equal(agent.session.snapshotEvents().some(e => e.type === 'compaction/summary'), false)
+  })
+
+  it('retries provider-only aborts once, disarms on exhaustion and resumes using saved work', async () => {
+    let reviews = 0
+    const { ctx, agent, adapter, routes } = await createRealHarness(o => {
+      if (o.purpose !== 'goal-verifier') return textChunks('tested')
+      if (++reviews <= 2) return [{ type: 'finish', reason: { kind: 'aborted' } }]
+      return verified()
+    })
+    ctx.goals.create(agent, { objective: 'test' })
+    await waitFor(() => ctx.goals.get(agent).activation === 'disarmed')
+    assert.equal(reviews, 2)
+    assert.equal((await fetchStatus(routes, agent.id)).body.verifications[0].outcome, 'failed')
+    ctx.goals.resume(agent, ctx.goals.get(agent))
+    await waitFor(() => ctx.goals.get(agent).phase === 'complete')
+    assert.equal(reviews, 3)
+    assert.equal(adapter.summaries.length, 1)
+    assert.equal(adapter.requests.filter(o => !o.purpose).length, 1)
+  })
+
+  it('keeps the previous surface when a prepared continuation is cleared or rejected', async () => {
+    for (const clear of [true, false]) {
+      const gate = Promise.withResolvers(), started = Promise.withResolvers()
+      const { ctx, agent, adapter } = await createRealHarness(o => o.purpose === 'goal-verifier'
+        ? resumeWork() : textChunks('original answer'), { compression: {} })
+      const methods = ['surface', 'requestHeader', 'deriveMessages'].map(key => Object.getOwnPropertyDescriptor(agent.session, key))
+      ctx.on('agent/pre-step', async ({ messages }, next) => {
+        if (!messages.some(m => m.source.kind === 'goal' && m.source.round === 2)) return next()
+        started.resolve()
+        await gate.promise
+        return clear ? next() : { kind: 'reject' }
+      })
+      ctx.goals.create(agent, { objective: 'start here' })
+      await started.promise
+      try {
+        assert.match(requestText({ messages: agent.session.deriveMessages() }), /original answer/)
+        if (clear) ctx.goals.clear(agent, ctx.goals.get(agent))
+      } finally { gate.resolve() }
+      await agent.whenIdle()
+      if (!clear) assert.equal(ctx.goals.get(agent).blockedReason.code, 'prompt-rejected')
+      assert.deepEqual(['surface', 'requestHeader', 'deriveMessages'].map(key => Object.getOwnPropertyDescriptor(agent.session, key)), methods)
+      assert.ok(!agent.session.snapshotEvents().some(e => e.type === 'compaction/start'))
+      agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'ordinary chat' }] }))
+      await agent.whenIdle()
+      const text = requestText(adapter.requests.at(-1))
+      assert.match(text, /original answer.*verifier feedback as history.*ordinary chat/s)
+      assert.doesNotMatch(text, /finish checks/)
+    }
+  })
+
+  for (const withdraw of [false, true]) {
+    it('cancels adjustment on steer insertion and resumes after ' + (withdraw ? 'withdrawal' : 'admission'), async () => {
+      const human = text => createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] })
+      const work = Promise.withResolvers(), old = Promise.withResolvers()
+      let steps = 0
+      const { ctx, agent, adapter } = await createRealHarness(async o => {
+        if (o.purpose === 'goal-verifier') return verified()
+        if (++steps === 1) return toolCallChunks('initial', 'read_inputs', {})
+        if (steps === 2) { await work.promise; return toolCallChunks('after', 'read_inputs', {}) }
+        return textChunks('done')
+      }, { adjust: async () => {
+        if (adapter.adjustments.length === 1) await old.promise
+        return textChunks(JSON.stringify({ decision: 'update', objective: adapter.adjustments.length === 1 ? 'stale' : 'correct' }))
+      } })
+      registerAction(ctx, 'read_inputs', async () => { if (steps === 1) agent.inject(human('initial')); return 'ok' })
+      ctx.goals.create(agent, { objective: 'original' })
+      await waitFor(() => adapter.adjustments.length === 1)
+      const correction = human('correction')
+      agent.steer(correction)
+      try {
+        assert.equal(adapter.adjustments[0].signal.aborted, true)
+        old.resolve()
+        await new Promise(resolve => setTimeout(resolve, 110))
+        assert.equal(adapter.adjustments.length, 1)
+        assert.equal(ctx.goals.get(agent).objective, 'original')
+        if (withdraw) agent.inbox.remove(correction.id)
+      } finally { old.resolve(); work.resolve() }
+      await waitFor(() => ctx.goals.get(agent).phase === 'complete')
+      assert.equal(adapter.adjustments.length, 2)
+      assert.deepEqual(JSON.parse(requestText(adapter.adjustments[1])), {
+        currentObjective: 'original', newUserMessages: withdraw ? ['initial'] : ['initial', 'correction'],
+      })
+      assert.equal(ctx.goals.get(agent).objective, 'correct')
+    })
+  }
+
+  it('replays only the failed turn at its original boundary and reuses a successful later summary', async () => {
+    let work = 0, retry = false
+    const { ctx, agent, adapter } = await createRealHarness(o => {
+      if (o.purpose === 'goal-verifier') return verified()
+      if (++work === 1) agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'later work' }] }))
+      return textChunks('answer ' + work)
+    }, { compression: {}, summarize: o => {
+      if (requestText(o).includes('later work')) return textChunks('second summary')
+      return retry ? textChunks('first summary') : new Error('temporarily unavailable')
+    } })
+    ctx.goals.create(agent, { objective: 'inspect' })
+    await waitFor(() => ctx.goals.get(agent).activation === 'disarmed')
+    assert.equal(work, 2)
+    assert.equal(adapter.summaries.length, 3)
+    retry = true
+    ctx.goals.resume(agent, ctx.goals.get(agent))
+    await waitFor(() => ctx.goals.get(agent).phase === 'complete')
+    assert.equal(adapter.summaries.length, 4)
+    for (const prop of ['messages', 'tools', 'toolHistory', 'provider', 'model']) {
+      assert.deepEqual(adapter.summaries.at(-1)[prop], adapter.summaries[0][prop])
+    }
+    const evidence = JSON.parse(requestText(adapter.requests.at(-1))).conversation
+    assert.deepEqual(evidence.filter(e => e.kind === 'work_summary').map(e => e.text), ['first summary', 'second summary'])
+    assert.equal(agent.session.deriveMessages().find(m => m.source.kind === 'compact-checkpoint').content[0].text, 'second summary')
+  })
+
+  it('checks the complete schedule list even after a transient failure on the second page', async () => {
+    let tasks = [], pages = 0
+    const { ctx, agent, adapter } = await createRealHarness(o => {
+      if (o.purpose === 'goal-verifier') return verified()
+      tasks = Array.from({ length: 501 }, (_, n) => ({ id: 'task-' + n, status: 'active', title: 'waiting',
+        target: n === 500 ? { kind: 'session', sessionId: agent.id } : { kind: 'new' } }))
+      return textChunks('waiting')
+    }, { schedule: { async list({ offset, limit }) {
+      if (offset === 500 && ++pages === 1) throw new Error('temporarily unavailable')
+      return { items: tasks.slice(offset, offset + limit), total: tasks.length }
+    } } })
+    ctx.goals.create(agent, { objective: 'wait for notification' })
+    await waitFor(() => pages === 2)
+    assert.equal(adapter.requests.length, 1)
+    tasks = []
+    ctx.emit('schedule/changed')
+    await waitFor(() => ctx.goals.get(agent).phase === 'complete')
+    assert.equal(adapter.requests.length, 2)
+  })
+})
+
+it('stops when the schedule host repeatedly returns an incomplete page instead of certifying the goal', async () => {
+  let incomplete = false, reads = 0
+  const { ctx, agent, adapter } = await createRealHarness(o => {
+    if (o.purpose === 'goal-verifier') return verified()
+    incomplete = true
+    return textChunks('a scheduled task may remain')
+  }, { schedule: { async list() {
+    if (incomplete) reads++
+    return { items: [], total: incomplete ? 1 : 0 }
+  } } })
+  ctx.goals.create(agent, { objective: 'check pending tasks' })
+  await waitFor(() => ctx.goals.get(agent)?.activation === 'disarmed')
+  assert.equal(reads, 2)
+  assert.equal(ctx.goals.get(agent).phase, 'active')
+  assert.equal(adapter.requests.some(o => o.purpose === 'goal-verifier'), false)
+})
+
+it('does not commit a withdrawn handoff while downstream request preparation is pending', async () => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers()
+  const { ctx, agent, adapter } = await createRealHarness(o => o.purpose ? resumeWork() : textChunks('original answer'))
+  ctx.on('agent/request', async ({ turn }, next) => {
+    if (turn === 2) {
+      entered.resolve()
+      await gate.promise
+    }
+    return next()
+  })
+  ctx.goals.create(agent, { objective: 'review' })
+  await entered.promise
+  ctx.goals.clear(agent, ctx.goals.get(agent))
+  gate.resolve()
+  await agent.whenIdle()
+  agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'chat now' }] }))
+  await agent.whenIdle()
+  const ordinary = requestText(adapter.requests.at(-1))
+  assert.match(ordinary, /original answer.*chat now/s)
+  assert.doesNotMatch(ordinary, /finish checks/)
+  assert.equal(agent.session.snapshotEvents().some(e => e.type === 'compaction/summary'), false)
+})
+
+it('does not wake the agent when the host starts closing during schedule lookup', { timeout: 4000 }, async () => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  const { ctx, agent, adapter } = await createRealHarness(() => textChunks('unexpected'), {
+    schedule: { async list() {
+      entered.resolve()
+      await release.promise
+      return { items: [], total: 0 }
+    } },
+  })
+  const queued = []
+  ctx.on('agent/inbox/inserted', ({ message }) => queued.push(message.source.kind))
+  ctx.goals.create(agent, { objective: 'stop on shutdown' })
+  await entered.promise
+  const closing = ctx.fiber.dispose()
+  contexts.pop()
+  release.resolve()
+  await closing
+  assert.deepEqual(queued, [])
+  assert.deepEqual(adapter.all, [])
 })

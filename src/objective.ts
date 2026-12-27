@@ -79,9 +79,9 @@ export class ObjectiveDelivery {
     return this.delivered?.goalId !== goal.id || this.delivered.digest !== digest(goal.objective)
   }
 
-  propose(session: Session, goal: GoalView): UserMessage | undefined {
+  propose(session: Session, goal: GoalView, replacingHistory = false): UserMessage | undefined {
     const changed = this.changed(session, goal)
-    if (!this.retained || changed) {
+    if (replacingHistory || !this.retained || changed) {
       const replacing = this.delivered?.goalId === goal.id && changed
       const text = [
         `<goal_objective revision="${goal.revision}">`,

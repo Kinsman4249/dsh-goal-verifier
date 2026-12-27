@@ -249,7 +249,8 @@ describe('dedicated goal verification model store, HTTP API, and live hot switch
     assert.equal(initial.body.providers.length, 3)
     assert.equal(initial.body.providers[0].models[0].id, 'primary-big')
     assert.equal(initial.body.providers[1].models[0].id, 'fast-judge')
-    assert.match(initial.body.providers[2].error, /ECONNREFUSED/)
+    assert.equal(initial.body.providers[2].error, 'Model catalog unavailable.')
+    assert.doesNotMatch(JSON.stringify(initial.body), /ECONNREFUSED|127\.0\.0\.1:1234/)
 
     // 3. Efforts lookup returns advertised efforts and defaultEffort.
     const effortsRes = await invokeJsonRoute(effortsRoute, {

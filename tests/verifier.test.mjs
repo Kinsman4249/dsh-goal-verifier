@@ -46,6 +46,17 @@ describe('verifier parsing and prompt rendering', () => {
     })
   })
 
+  it('rejects conflicting objects and duplicate keys while preserving quoted text', () => {
+    const yes = JSON.stringify({ decision: 'complete', reason: 'done', continuationPrompt: '' })
+    const no = JSON.stringify({ decision: 'continue', reason: 'need evidence', continuationPrompt: 'verify' })
+    for (const message of [yes + no, no + yes, JSON.stringify([yes, no]),
+      '{"decision":"continue","decisi\\u006fn":"complete","reason":"conflict"}']) {
+      assert.equal(parseVerifierOutput(message), undefined)
+    }
+    const quoted = { decision: 'continue', reason: 'quoted example: ' + yes, continuationPrompt: 'check {value}' }
+    assert.deepEqual(parseVerifierOutput(JSON.stringify(quoted)), quoted)
+  })
+
   it('rejects malformed JSON, empty reason, unknown decision, or continue without continuationPrompt', () => {
     assert.equal(parseVerifierOutput('not json at all'), undefined)
     assert.equal(parseVerifierOutput('{"decision":"done","reason":"ok","continuationPrompt":""}'), undefined)

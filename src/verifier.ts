@@ -4,7 +4,7 @@ export { renderVerifierPrompt, VERIFIER_SYSTEM_PROMPT } from './verifier-context
 import { goalRequest } from './goal-request.js'
 import type { RequestLog } from './adjustment-log.js'
 import type { LlmResolvedModelInfoLike } from './host-contract.js'
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import { GOAL_FAILURE, safeFailureReason } from './errors.js'
 import { GOAL_START } from './protocol.js'
 import type { ContentBlock, FinishReason, GenerateOptions, ReasoningEffortId, RequestMessage } from '@deepseek-ai/dsh-llm'
 import type { Agent, GoalView, HostContext } from './host-contract.js'
@@ -63,43 +63,32 @@ export function renderGoalContinuationPrompt(_goal: GoalView, round: number, has
   return [{ type: 'text', text: '<goal_execution>\n' + text + '\n</goal_execution>' }]
 }
 
-const FENCED_JSON_RE = new RegExp("```(?:json)?\\s*\\n?([\\s\\S]*?)```", "gi")
-
-function pushUnique(target: string[], value: string | undefined): void {
-  const trimmed = value?.trim()
-  if (trimmed && !target.includes(trimmed)) target.push(trimmed)
-}
-
-function unwrapJsonString(text: string): string | undefined {
+// Accept a single object with an optional prose/fence wrapper or one JSON
+// string encoding. Never choose a winner between an example and a verdict.
+function singleVerdict(raw: string): Record<string, unknown> | undefined {
+  let text = raw.trim()
   try {
-    const parsed: unknown = JSON.parse(text)
-    return typeof parsed === 'string' && parsed.trim().length > 0 ? parsed.trim() : undefined
-  } catch {
-    return undefined
-  }
-}
-
-/** Extract candidate JSON object strings from raw text, JSON-encoded strings, or Markdown code fences. */
-function extractJsonCandidates(raw: string): string[] {
-  const trimmed = raw.trim()
-  const candidates: string[] = []
-  pushUnique(candidates, trimmed)
-
-  const unwrapped = unwrapJsonString(trimmed)
-  pushUnique(candidates, unwrapped)
-
-  for (const source of unwrapped ? [trimmed, unwrapped] : [trimmed]) {
-    const fenced = [...source.matchAll(FENCED_JSON_RE)]
-    for (let i = fenced.length - 1; i >= 0; i -= 1) {
-      pushUnique(candidates, fenced[i]?.[1])
+    const decoded: unknown = JSON.parse(text)
+    if (typeof decoded === 'string') text = decoded.trim()
+    else if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return
+  } catch { /* A prose wrapper is allowed. Parse its single object below. */ }
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start < 0 || end < start) return
+  const json = text.slice(start, end + 1)
+  try {
+    const value = JSON.parse(json) as Record<string, unknown>
+    // JSON.parse silently keeps the last duplicate key. The verdict is flat;
+    // count real keys (skipping quoted string values and escaped quotes).
+    const keys = new Set<string>()
+    for (const token of json.matchAll(/("(?:\\.|[^"\\])*")(\s*:)?/g)) {
+      if (!token[2]) continue
+      const key = JSON.parse(token[1]!) as string
+      if (keys.has(key)) return
+      keys.add(key)
     }
-    const start = source.indexOf('{')
-    const end = source.lastIndexOf('}')
-    if (start >= 0 && end > start) {
-      pushUnique(candidates, source.slice(start, end + 1))
-    }
-  }
-  return candidates
+    return value
+  } catch { return }
 }
 
 const VALID_DECISIONS = new Set<VerifierDecision>(['complete', 'blocked', 'continue'])
@@ -110,28 +99,15 @@ const VALID_DECISIONS = new Set<VerifierDecision>(['complete', 'blocked', 'conti
  * (for example continue with an empty continuationPrompt).
  */
 export function parseVerifierOutput(text: string): VerifierVerdict | undefined {
-  for (const candidate of extractJsonCandidates(text)) {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(candidate)
-    } catch {
-      continue
-    }
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) continue
-    const record = parsed as Record<string, unknown>
-    const decision = record.decision
-    if (typeof decision !== 'string' || !VALID_DECISIONS.has(decision as VerifierDecision)) continue
-    const reason = typeof record.reason === 'string' ? record.reason.trim() : ''
-    if (reason.length === 0) continue
-    const continuationPrompt = typeof record.continuationPrompt === 'string' ? record.continuationPrompt.trim() : ''
-    if (decision === 'continue' && continuationPrompt.length === 0) continue
-    return {
-      decision: decision as VerifierDecision,
-      reason,
-      continuationPrompt: decision === 'continue' ? continuationPrompt : '',
-    }
-  }
-  return undefined
+  const record = singleVerdict(text)
+  if (!record) return
+  const decision = record.decision
+  if (typeof decision !== 'string' || !VALID_DECISIONS.has(decision as VerifierDecision)) return
+  const reason = typeof record.reason === 'string' ? record.reason.trim() : ''
+  if (!reason) return
+  const continuationPrompt = typeof record.continuationPrompt === 'string' ? record.continuationPrompt.trim() : ''
+  if (decision === 'continue' && !continuationPrompt) return
+  return { decision: decision as VerifierDecision, reason, continuationPrompt: decision === 'continue' ? continuationPrompt : '' }
 }
 
 /** Deep-freeze a plain JSON-like value so LLM request snapshots stay immutable. */
@@ -197,14 +173,12 @@ class InvalidVerdict extends Error {
   override name = 'InvalidVerdict'
 }
 
-function finishError(finish: FinishReason): { kind: 'aborted' | 'transport-error'; message: string } | undefined {
+function finishError(finish: FinishReason): string | undefined {
   switch (finish.kind) {
-    case 'aborted':
-      return { kind: 'aborted', message: 'verification aborted' }
     case 'error':
-      return { kind: 'transport-error', message: LlmError.fromFailure(finish.failure).message }
+      return GOAL_FAILURE.verification
     case 'max-tokens':
-      return { kind: 'transport-error', message: 'verifier response truncated at maxTokens' }
+      return GOAL_FAILURE.truncated
     default:
       return undefined
   }
@@ -228,7 +202,7 @@ export async function runGoalVerifier(
     return {
       ok: false,
       kind: 'no-route',
-      message: 'No provider/model route available for goal verification.',
+      message: GOAL_FAILURE.noRoute,
     }
   }
 
@@ -255,24 +229,21 @@ export async function runGoalVerifier(
   try {
     const verdict = await goalRequest(ctx, options, signal, 'verification', assembler => {
       const terminal = finishError(assembler.finish)
-      if (terminal) {
-        if (terminal.kind === 'aborted') return
-        throw new Error(terminal.message)
-      }
+      if (terminal) throw new Error(terminal)
       const blocks = assembler.blocks()
       if (blocks.some(block => block.type === 'tool-call')) {
-        throw new InvalidVerdict('Goal verifier attempted to call tools instead of returning a JSON verdict.')
+        throw new InvalidVerdict(GOAL_FAILURE.toolCall)
       }
       const text = blocks.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n').trim()
       const parsed = parseVerifierOutput(text)
-      if (!parsed) throw new InvalidVerdict('Goal verifier returned an invalid JSON verdict.')
+      if (!parsed) throw new InvalidVerdict(GOAL_FAILURE.invalid)
       return parsed
     }, log)
     if (verdict) return { ok: true, verdict, provider: target.provider, model: target.model }
   } catch (error) {
     if (!signal.aborted) return {
       ok: false, kind: error instanceof InvalidVerdict ? 'invalid-output' : 'transport-error',
-      message: error instanceof Error ? error.message : String(error),
+      message: safeFailureReason(error instanceof Error ? error.message : undefined),
     }
   }
   return { ok: false, kind: 'aborted', message: 'verification aborted' }

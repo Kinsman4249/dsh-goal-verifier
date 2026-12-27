@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { GoalRef, GoalView } from '@deepseek-ai/dsh-goal'
 import type { ContentBlock, GenerateOptions, Message, StreamChunk, ToolSchema } from '@deepseek-ai/dsh-llm'
-import type { Session, SessionEvent, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId, SessionStore, UserMessage } from '@deepseek-ai/dsh-session'
 import type SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ToolDefinition, ToolGuard, ToolsService } from '@deepseek-ai/dsh-tools'
 
@@ -129,7 +129,7 @@ export interface AgentsServiceLike {
   withoutInitiator<T>(operation: () => T): T
 }
 
-export interface SessionsServiceLike {
+export interface SessionsServiceLike extends Pick<SessionStore, 'messageProjections'> {
   flush(session: Session): Promise<void>
 }
 
@@ -169,6 +169,7 @@ export interface LlmServiceLike {
 
 /** Optional Host services looked up dynamically via ctx.get(). */
 export interface OptionalHostServices {
+  sessionData: Context['sessionData']
   compaction: Pick<BasicCompactionEngine, 'compactIfNeeded' | 'config' | 'compactRegion'>
   tokenMeter: Pick<TokenMeter, 'measure'>
   toolResultPruner: { pruneSession(session: Session): void }
@@ -183,6 +184,7 @@ export interface OptionalHostServices {
 
 /** Narrowed Host context interface consumed by plugin modules. */
 export interface HostContext {
+  readonly [Context.root]: Context
   inject: Context['inject']
   readonly fiber: { readonly state: number }
   readonly logger: LoggerLike

@@ -48,7 +48,13 @@ Verification and goal adjustment use the provider's output limits. Automatic rea
 
 Startup compaction, work summaries and verification each retry once on request failure. After a second failure, use Resume or `/goal resume`. A failed compaction runs again. A failed verification reuses the work summary and final answer unless the objective changed or new work began. Ordinary pauses and valid blocked decisions resume normally. DSH still enforces its round limit.
 
+The verifier accepts one unambiguous verdict. Conflicting objects and duplicate keys trigger a retry. Repeated invalid results block the goal. Provider aborts are retried, while pausing or clearing cancels the request. When several work turns are reviewed together, successful summaries are retained and only missing turns are replayed. Verification stops if the original turn cannot be reconstructed.
+
+The handoff replaces history only after the host accepts the continuation step. Clearing during preparation or rejecting the step preserves the previous context. The driver reads every page of active schedules. Two failed reads stop automatic execution until you resume the goal.
+
 Per-session logs under `$DSH_HOME/plugin/data/goal-verifier/errors/` record failed attempts, phase, finish reason, duration and available usage without prompt or response content.
+
+Verification timelines under `$DSH_HOME/plugin/data/goal-verifier/verifications/` include work summaries, verdict reasons and handoffs. The plugin shows fixed failure descriptions and filters raw provider errors from older failed entries on read. Reading leaves the original file intact. The next save omits these errors and uses mode `0600` on POSIX systems. Closing a session releases its cache after pending writes finish. Reopening loads the history on demand.
 
 ## Goal status in the Session panel
 
@@ -56,7 +62,7 @@ The official Session panel now includes a Goal status section with the live goal
 
 ## Goal adjustment logs
 
-Each user message appended to the session cancels any in-flight adjustment and restarts a 75 ms timer. After that quiet period the plugin rechecks all uncommitted messages in order against the original objective, without waiting for the old response. Superseded requests log `superseded`. The replacement request includes the earlier message IDs again. Manual edits, pausing and goal removal cancel the request and clear the queue.
+Queuing user input immediately cancels any in-flight adjustment. The 75 ms timer restarts once queued input is admitted or withdrawn. Only admitted messages enter the adjustment request. After that quiet period the plugin rechecks all uncommitted messages in order against the original objective, without waiting for the old response. Superseded requests log `superseded`. The replacement request includes the earlier message IDs again. Manual edits, pausing and goal removal cancel the request and clear the queue.
 
 Each finished adjustment batch appends one JSONL record per request under `$DSH_HOME/plugin/data/goal-verifier/adjustments/`, grouped by session. Use `messageIds` to match messages to the start time, duration in milliseconds, model, goal revision and token usage. Compare the model's `decision` with the actual `outcome`. An explicit `unchanged` differs from `invalid_output`, `timeout` or `request_failed`. Successful edits include `appliedRevision`. Missing `usage` is recorded as `null`. Logs omit message bodies, objectives and model replies.
 

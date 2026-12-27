@@ -95,6 +95,8 @@ export interface GoalVerificationRecord {
   readonly compacting?: boolean
   /** Private work evidence. Removed from public status snapshots. */
   readonly workSummaries?: readonly WorkSummary[]
+  /** Missing evidence to rebuild from the original turn ends on manual retry. */
+  readonly missingSummaryTurns?: readonly number[]
   /** Legacy display field for stored reviews from previous releases. */
   readonly nextAction?: string
   /** Epoch milliseconds when verification started. */

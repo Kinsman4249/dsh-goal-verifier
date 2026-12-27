@@ -139,8 +139,8 @@ async function listCatalogProviders(ctx: HostContext): Promise<VerifierCatalogPr
   let registered: readonly { readonly id: string; readonly name: string }[] = []
   try {
     registered = ctx.llm.listProviders() ?? []
-  } catch (error: unknown) {
-    ctx.logger.warn(`goal-verifier: listProviders failed: ${error instanceof Error ? error.message : String(error)}`)
+  } catch {
+    ctx.logger.warn('goal-verifier: listProviders failed')
     return []
   }
   const results = await Promise.all(registered.map(async (provider): Promise<VerifierCatalogProvider> => {
@@ -158,12 +158,12 @@ async function listCatalogProviders(ctx: HostContext): Promise<VerifierCatalogPr
           ...m.description ? { description: m.description } : {},
         })),
       }
-    } catch (error: unknown) {
+    } catch {
       return {
         id: provider.id,
         name: provider.name || provider.id,
         models: [],
-        error: error instanceof Error ? error.message : String(error),
+        error: 'Model catalog unavailable.',
       }
     }
   }))

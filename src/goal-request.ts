@@ -1,4 +1,4 @@
-import { BlockAssembler } from '@deepseek-ai/dsh-llm'
+import { BlockAssembler, LLM_FAILURE_CODES } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, HostContext } from './host-contract.js'
 import type { RequestLog } from './adjustment-log.js'
 
@@ -20,18 +20,25 @@ export async function goalRequest<T>(
       }
       signal.throwIfAborted()
       streamed = true
+      // An adapter can abort independently of the caller. Only the owner's
+      // signal cancels the transaction without retrying or reporting failure.
+      if (response.finish.kind === 'aborted') throw new Error('Upstream request aborted')
       return read(response)
     } catch (error) {
-      if (signal.aborted || response.finish.kind === 'aborted') throw error
+      if (signal.aborted) throw error
       const finish = streamed ? response.finish.kind : 'stream-error'
       const failure = response.finish.kind === 'error' ? response.finish.failure : undefined
+      // Adapter-defined codes and exception names may contain arbitrary provider text.
+      const code = failure?.code
+      const status = failure?.status
       const retry = attempt === 1
       const usage = response.usage
       const record = {
         sessionId: String(options.sessionId), startedAt, phase, attempt, retry, finish,
         provider: options.provider, model: options.model, reasoningEffort: options.reasoningEffort,
-        error: error instanceof Error ? error.name : 'Error',
-        code: failure?.code, httpStatus: failure?.status,
+        code: typeof code === 'string' && (Object.hasOwn(LLM_FAILURE_CODES, code) || /^HTTP_[1-5][0-9]{2}$/.test(code))
+          ? code : undefined,
+        httpStatus: status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined,
         nonReasoningOutputTokens: usage?.reasoningTokens !== undefined && usage.outputTokens >= usage.reasoningTokens
           ? usage.outputTokens - usage.reasoningTokens : undefined,
       }

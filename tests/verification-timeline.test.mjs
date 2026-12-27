@@ -2,7 +2,7 @@ import { recoverHandoffs } from '../lib/goal-compaction.js'
 import { provideOwnerRoutes } from './web-fixture.mjs'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, it } from 'node:test'
@@ -128,7 +128,79 @@ async function callStatus(routes, sessionId, path = 'status', query = '', expect
   return JSON.parse(body)
 }
 
+async function openEvents(routes, sessionId) {
+  const eventsRoute = routes.get('/api/goal-verifier/events')
+  const req = Object.assign(new EventEmitter(), {
+    url: `/api/goal-verifier/events?session=${sessionId}`,
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { host: '127.0.0.1:61807' },
+  })
+  const sseSnapshots = []
+  const res = {
+    writableEnded: false,
+    writeHead() {},
+    flushHeaders() {},
+    write(chunk) {
+      if (typeof chunk === 'string' && chunk.startsWith('data: ')) {
+        sseSnapshots.push(JSON.parse(chunk.slice(6).trim()))
+      }
+    },
+    end() { this.writableEnded = true },
+  }
+  await eventsRoute.handler(req, res)
+  return { req, sseSnapshots }
+}
+
+function review(reason) {
+  return { id: 'record', goalId: 'goal', revision: 1, iteration: 1, turn: 1,
+    startedAt: 1000, finishedAt: 2000, outcome: 'complete', reason }
+}
+
 describe('verification-store persistence', () => {
+  it('releases only after the last write and lets a rapid reopen reclaim the cache', async () => {
+    const home = createTempHome()
+    const store = goalVerifier.createVerificationStore({ home })
+    const id = 'session-release'
+    store.upsert(id, review('first'))
+    store.upsert(id, review('second'))
+    store.release(id)
+    assert.equal(store.list(id)[0].reason, 'second')
+    await store.flush(id)
+    assert.equal(goalVerifier.readSessionVerificationsSync(id, home)[0].reason, 'second')
+    await goalVerifier.writeSessionVerifications(id, [review('external')], home)
+    assert.equal(store.list(id)[0].reason, 'second')
+    store.upsert(id, review('last'))
+    store.release(id)
+    await store.flush(id)
+    assert.equal(goalVerifier.readSessionVerificationsSync(id, home)[0].reason, 'last')
+    await goalVerifier.writeSessionVerifications(id, [review('reloaded')], home)
+    assert.equal(store.list(id)[0].reason, 'reloaded')
+  })
+
+  it('does not evict an in-flight verification to make room for cold histories', () => {
+    const store = goalVerifier.createVerificationStore({ home: createTempHome() })
+    store.upsert('session-live', { ...review('live'), outcome: 'running' }, false)
+    for (let i = 0; i < 140; i++) store.list('other-' + i)
+    assert.equal(store.list('session-live')[0].outcome, 'running')
+  })
+
+  it('filters legacy provider errors without erasing valid verdicts or rewriting files on read', async () => {
+    const home = createTempHome()
+    const id = 'session-legacy'
+    const file = goalVerifier.verificationStoreFilePath(id, home)
+    mkdirSync(dirname(file), { recursive: true })
+    const records = [{ ...review('PRIVATE_DETAIL'), outcome: 'failed' }, { ...review('passed'), id: 'good' }]
+    writeFileSync(file, JSON.stringify({ sessionId: id, version: 1, records }))
+    const { routes } = await createTimelineHarness(() => textChunks('unused'), home)
+    const status = await callStatus(routes, id)
+    assert.doesNotMatch(JSON.stringify(status), /PRIVATE_DETAIL/)
+    assert.equal(status.verifications[1].reason, 'passed')
+    assert.match(readFileSync(file, 'utf8'), /PRIVATE_DETAIL/)
+    await goalVerifier.writeSessionVerifications(id, records, home)
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /PRIVATE_DETAIL/)
+    if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o077, 0)
+  })
+
   it('persists settled records atomically, prevents path traversal, and normalizes crash-interrupted running rows', async () => {
     const home = createTempHome()
     const pathA = goalVerifier.verificationStoreFilePath('../escape/sessionA', home)
@@ -221,6 +293,54 @@ it('retains every review of a long current goal across a cold reload', async () 
 })
 
 describe('in-conversation verification timeline lifecycle', () => {
+  it('loads a closed session on demand after disposal and refreshes on each later read', async () => {
+    const home = createTempHome()
+    const { ctx, routes } = await createTimelineHarness(() => textChunks('unused'), home)
+    const sessionId = 'session-reopen'
+    const handle = await ctx.agents.create({ sessionId, agentOptions: { provider: 'mock', model: 'mock-m' } })
+    await goalVerifier.writeSessionVerifications(sessionId, [review('live')], home)
+    const a = await openEvents(routes, sessionId)
+    const b = await openEvents(routes, sessionId)
+    assert.equal(a.sseSnapshots[0].verifications[0].reason, 'live')
+    a.req.emit('close')
+    await goalVerifier.writeSessionVerifications(sessionId, [review('closed')], home)
+    await handle.dispose()
+    assert.equal(b.sseSnapshots.at(-1).verifications[0].reason, 'closed')
+    assert.equal(a.sseSnapshots.length, 1)
+    b.req.emit('close')
+    for (const reason of ['first reopen', 'second reopen']) {
+      await goalVerifier.writeSessionVerifications(sessionId, [review(reason)], home)
+      assert.equal((await callStatus(routes, sessionId)).verifications[0].reason, reason)
+    }
+  })
+
+  it('keeps raw provider errors out of status, SSE, timeline, request logs and session events', async () => {
+    const home = createTempHome()
+    const marker = 'PRIVATE_ADAPTER_DETAIL'
+    const { ctx, routes } = await createTimelineHarness(options => options.purpose === 'goal-verifier'
+      ? [{ type: 'finish', reason: { kind: 'error', failure: { message: marker, code: marker, status: 503 } } }]
+      : textChunks('delivered'), home)
+    const sessionId = 'session-private'
+    const { agent } = await ctx.agents.create({ sessionId, agentOptions: { provider: 'mock', model: 'mock-m' } })
+    const { req, sseSnapshots } = await openEvents(routes, sessionId)
+    ctx.goals.create(agent, { objective: 'test only' })
+    await waitFor(() => ctx.goals.get(agent)?.activation === 'disarmed')
+    const status = await callStatus(routes, sessionId)
+    assert.equal(status.verifications[0].reason, 'Goal verification request failed.')
+    assert.equal(sseSnapshots.at(-1).verifications[0].outcome, 'failed')
+    const events = agent.session.snapshotEvents()
+    req.emit('close')
+    await ctx.fiber.dispose()
+    contexts.pop()
+    const file = goalVerifier.verificationStoreFilePath(sessionId, home)
+    const dir = join(home, 'plugin', 'data', 'goal-verifier', 'errors')
+    const log = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')
+    const attempts = log.trim().split('\n').map(row => JSON.parse(row))
+    assert.deepEqual(attempts.map(r => r.httpStatus), [503, 503])
+    assert.ok(!JSON.stringify([status, sseSnapshots, events, readFileSync(file, 'utf8'), log]).includes(marker))
+    if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o077, 0)
+  })
+
   it('streams live running -> incomplete -> complete anchored by turn and restores on cold session reopen', async () => {
     const home = createTempHome()
     let releaseFirstVerify
@@ -250,25 +370,7 @@ describe('in-conversation verification timeline lifecycle', () => {
     const agent = (await ctx.agents.create({ sessionId: sessionId, agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
 
     // Subscribe to SSE stream BEFORE goal starts so we observe every live transition.
-    const eventsRoute = routes.get('/api/goal-verifier/events')
-    const req = Object.assign(new EventEmitter(), {
-      url: `/api/goal-verifier/events?session=${sessionId}`,
-      socket: { remoteAddress: '127.0.0.1' },
-      headers: { host: '127.0.0.1:61807' },
-    })
-    const sseSnapshots = []
-    const res = {
-      writableEnded: false,
-      writeHead() {},
-      flushHeaders() {},
-      write(chunk) {
-        if (typeof chunk === 'string' && chunk.startsWith('data: ')) {
-          sseSnapshots.push(JSON.parse(chunk.slice(6).trim()))
-        }
-      },
-      end() { this.writableEnded = true },
-    }
-    await eventsRoute.handler(req, res)
+    const { req, sseSnapshots } = await openEvents(routes, sessionId)
 
     ctx.goals.create(agent, { objective: 'Complete step 1 and step 2' })
 
