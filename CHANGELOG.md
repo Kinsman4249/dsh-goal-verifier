@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-27
+
+### Changed
+
+- Added upstream attribution link to README.md naming iBobby-DSH-Plugins/dsh-goal-verifier.
+
 ## [0.8.1] - 2026-12-27
 
 ### Changed
