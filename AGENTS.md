@@ -2,6 +2,7 @@
 
 dsh-goal-verifier is a fork of iBobby-DSH-Plugins/dsh-goal-verifier. `origin` is
 the Kinsman4249 fork, `upstream` is iBobby-DSH-Plugins/dsh-goal-verifier.
+The local package name is `@Kinsman4249/dsh-goal-verifier`.
 
 Pinned upstream: main, `f34c7ca12d12b271e3d5cbc80c6a23fb83800a21`, package
 version 0.6.0. Local changes: fork AGENTS/CHANGELOG/README notes and the

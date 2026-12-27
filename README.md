@@ -1,121 +1,98 @@
-# Goal 持续执行
+# Goal Runner
 
-简体中文 · [English](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/README.en.md)
+Goal Runner keeps the main agent working while a separate verifier checks completion and plans the next steps.
 
-让主 Agent 持续推进任务，由独立校验器判断是否完成并规划后续工作。
+DSH 0.4.0-rc.1 was verified by source review, automated checks, and isolated Web loading. Desktop testing on this version is still pending.
 
-已验证 DSH 0.4.0-rc.1 的源码、自动化检查及隔离 Web 加载，尚未在该版 Desktop 实测。
+Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verifier`). This repo is the Kinsman4249 fork of `iBobby-DSH-Plugins/dsh-goal-verifier`.
 
-插件声明的 Node.js 版本范围 `^22.19.0 || >=24.0.0`
+Plugin Node.js range: `^22.19.0 || >=24.0.0`.
 
-## 安装与使用
+## Install and use
 
-在 DSH Desktop 的「插件 → 添加插件 → Git 仓库」中粘贴以下地址，安装后完全退出并重新打开 DSH。
-
-```text
-https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier.git
-```
-
-在会话中输入以下命令。使用 `/goal pause` 暂停、`/goal resume` 恢复、`/goal clear` 清除。
+In DSH Desktop, open Plugins -> Add plugin -> Git repository and paste this URL. Quit and reopen DSH after installation.
 
 ```text
-/goal 修复导出时中文文件名乱码的问题，补充回归测试并验证
+https://github.com/Kinsman4249/dsh-goal-verifier.git
 ```
 
-准备长任务时，可将 [Goal Prompt 生成指南](docs/goal-prompt-guide.md) 交给模型，结合需求生成可直接粘贴的目标正文。
+Try the command below. Use `/goal pause` to pause, `/goal resume` to resume, and `/goal clear` to clear the goal.
 
-在已有会话中新建目标时，插件会先调用一次压缩模型，保留原请求前缀，在末尾附加执行要求和新目标，生成与当前目标相关的交接。即使只剩上次的压缩摘要也会重新整理。空白会话直接开始。压缩失败时保留历史并停止自动执行，可在排查后恢复目标。
+```text
+/goal Fix garbled Chinese filenames on export, add a regression test and verify the fix.
+```
 
-启动压缩复用 DSH 的进度行和摘要侧栏。安装配套的状态栏增强插件后，启动压缩和校验前摘要会显示模型上报的输入合计与输出，例如 `12.3K→2.3K tokens`。缺少用量时保留 DSH 的估算显示。
+For longer tasks, use the Goal prompt writing guide (`docs/goal-prompt-guide.md`) to draft the objective from your requirements.
 
-目标执行期间，主 Agent 的提示词和原生 `todo_write` 描述要求完整列出目标要求和验收项，分列可独立验证的场景，并在更新时保留全部适用项。暂停、结束或清除目标后恢复工具描述。若宿主已启用 TODO 长期未更新提醒，插件只调整提醒内容，沿用宿主频率。工具不可用时在内部维护同等计划。插件不拦截 TODO 调用，也不强制修改项目中的 TODO 文件。
+Creating a goal in an existing conversation adds one compaction request. It preserves the previous request prefix and appends the execution instructions and new objective to produce a focused handoff. Even a lone checkpoint is compacted again. Empty sessions start directly. If compaction fails, history stays intact and automatic execution stops until you resume the goal.
 
-当前目标的清单还有待办或进行中的事项时，插件会暂存主 Agent 的输出，遇到工具调用就放行。若模型直接收尾，插件会在同一步附上清单重新请求，沿用原有系统提示词。被拦截的答复正文不进入聊天、会话日志或校验器，仍会消耗 token。判断前，进度文字和思考的显示可能延迟。
+Startup compaction uses the native DSH progress row and summary sidebar. With the matching Status Bar Plus plugin, startup and pre-verification summaries show provider-reported total input and output, for example `12.3K -> 2.3K tokens`. Missing usage leaves the DSH estimate intact.
 
-有用户消息排队或后台任务会自动唤醒时，插件让宿主正常处理。提醒后直接再次收尾会交给校验器。成功执行其他工具后可再次拦截，每个 Turn 最多三次。目标编辑后等待新的清单，清单全部完成时沿用正常校验。
+While the goal runs, the main agent's prompt and native `todo_write` description require full coverage, separate items for independently testable cases, and a complete list on every update. Pausing, ending, or clearing the goal restores the description. If DSH already sends stale TODO reminders, the plugin adapts their wording at the same interval. When the tool isn't available, the agent keeps an internal plan. The plugin imposes no TODO call restrictions and requires no changes to project TODO files.
 
-![校验器确认日历标题满足目标](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-goal-verifier/main/docs/images/verified-goal.webp)
+When the current goal has pending or in-progress items, the plugin buffers the main agent's output until it sees a tool call or the response ends. A normal text-only stop triggers a retry in the same step with the checklist and the existing system prompt. Discarded replies stay out of chat, the session log, and verifier input. They still consume tokens. Progress and reasoning may appear later while the plugin waits for a tool call.
 
-点击目标校验前的「上下文已压缩」，可在 DSH 侧栏查看交给校验器的工作摘要。展开「继续执行目标」可查看校验器生成的续轮提示词。目标尚未完成时，主模型按续轮提示词和当前目标继续工作，不会收到原始工作摘要。
+Queued messages and automatic wakeups take priority. An immediate second stop goes to the verifier. Successful work with another tool can allow another retry, up to three per turn. Editing the objective invalidates the previous list. A fully completed list follows the usual verification path.
 
-校验通过后，插件复用最后一轮工作摘要生成 DSH 上下文检查点，保留最后一条答复原文。后续普通对话和新目标的启动压缩都从这份精简历史开始。此操作不额外调用模型，也不删除聊天记录。如果摘要对应的上下文已变化，插件保留现有上下文。
+![Verifier accepts the calendar headings](https://raw.githubusercontent.com/Kinsman4249/dsh-goal-verifier/main/docs/images/verified-goal.webp)
 
-校验会额外调用模型，默认跟随会话模型。可在「设置 → 模型 → 目标检验模型」单独指定。使用 dsh-codex 时请关闭原生压缩，或另选能返回文本摘要的压缩模型。
+Click "Context compacted" before the goal review to open the work summary in the DSH sidebar. Expand "Continuing goal" to read the verifier's continuation prompt. While the goal is incomplete, the main model resumes with the handoff and current objective. The work summary stays out of that continuation request.
 
-## 校验与失败恢复
+On verified completion, the plugin reuses the last work summary as a DSH checkpoint and keeps the final reply verbatim. Ordinary follow-ups and the next goal's startup compaction use this shorter history. That needs no extra model call and preserves the chat log. If the summarized context has changed, the plugin leaves the current context intact.
 
-校验和目标调整请求不设置插件级输出上限，仍受模型和服务商限制。未指定推理强度时，按 `high > xhigh > medium > max > low > off` 选择模型支持的第一项。已有手动选择和跟随会话时明确指定的强度优先。要让已选 `max` 的独立校验器采用新策略，请改选「自动选择」。
+Verification uses extra model calls and defaults to the session model. Choose a separate verifier in Settings -> Models. With dsh-codex, disable native compaction or choose a compaction model that returns text.
 
-启动压缩、轮末工作摘要或校验请求失败时，插件自动重试一次。仍失败时，点击原有的「继续目标」或使用 `/goal resume`。启动压缩失败会重新压缩，轮末摘要失败会重新生成摘要再校验，校验失败会复用已有摘要和最终答复。恢复前编辑目标或开始新的工作轮会使旧校验失效。普通暂停和校验明确判定的阻塞仍按常规恢复。达到 DSH 轮数上限时需要先调整上限。
+## Verification and recovery
 
-校验只接受单一明确的判定。多个互相冲突的 JSON、重复字段会触发重试，连续失败后目标进入阻塞状态。服务商单方面中止请求也会重试，用户主动暂停或清除目标则不会重试。多个工作回合一起校验时，插件保留成功的摘要，只回放并补做缺失回合的摘要。无法还原原始回合时停止校验。
+Verification and goal adjustment use the provider's output limits. Automatic reasoning effort selects the first supported option in `high > xhigh > medium > max > low > off` order. Explicit choices, including inherited session effort, take priority. Select Automatic to replace a previously saved max setting.
 
-续轮交接在宿主接受执行步骤后才替换历史。准备期间清除目标或拒绝执行会保留先前的上下文。检查定时任务时会读取所有活跃任务分页。若连续两次读取失败，插件会停止自动执行，恢复服务后可继续目标。
+Startup compaction, work summaries, and verification each retry once on request failure. After a second failure, use Resume or `/goal resume`. A failed compaction runs again. A failed verification reuses the work summary and final answer unless the objective changed or new work began. Ordinary pauses and valid blocked decisions resume normally. DSH still enforces its round limit.
 
-请求失败日志按会话写入 `$DSH_HOME/plugin/data/goal-verifier/errors/`，记录阶段、尝试次数、结束原因、耗时和服务商返回的用量，不记录请求或回复正文。
+The verifier accepts one unambiguous verdict. Conflicting objects and duplicate keys trigger a retry. Repeated invalid results block the goal. Provider aborts are retried, while pausing or clearing cancels the request. When several work turns are reviewed together, successful summaries are retained and only missing turns are replayed. Verification stops if the original turn can't be reconstructed.
 
-校验时间线保存在 `$DSH_HOME/plugin/data/goal-verifier/verifications/`，包含工作摘要、判定理由和续轮交接。插件只展示固定的失败说明，过滤旧失败记录里的服务商错误原文。读取不会改写旧文件。下次保存时会去掉这些原文，并在支持 POSIX 权限的系统上以 `0600` 写入时间线文件。关闭会话后，插件等待写盘结束再释放缓存，重新打开时按需加载。
+The handoff replaces history only after the host accepts the continuation step. Clearing during preparation or rejecting the step preserves the previous context. The driver reads every page of active schedules. Two failed reads stop automatic execution until you resume the goal.
 
-## 会话面板目标状态
+Per-session logs under `$DSH_HOME/plugin/data/goal-verifier/errors/` record failed attempts, phase, finish reason, duration, and available usage without prompt or response content.
 
-打开官方会话面板后，其中的「目标状态」分区会展示当前目标的持续时间、已用轮数 / 上限，以及每轮模型请求数的折线图。持续时间从目标创建起实时更新，包含暂停时间。尚无轮次时显示空状态。目标完成或清除后，分区随原生目标栏一起隐藏。每轮请求数按该轮承接的模型步骤（`step/start`，一个步骤算一次请求）统计，当前进行中的轮次也会即时计入。新目标从空图表开始统计。
+Verification timelines under `$DSH_HOME/plugin/data/goal-verifier/verifications/` include work summaries, verdict reasons, and handoffs. The plugin shows fixed failure descriptions and filters raw provider errors from older failed entries on read. Reading leaves the original file intact. The next save omits these errors and uses mode `0600` on POSIX systems. Closing a session releases its cache after pending writes finish. Reopening loads the history on demand.
 
-## 目标调整日志
+## Goal status in the Session panel
 
-新用户消息一进入队列，插件立即取消进行中的目标调整。只有正式进入会话的文字才会用于调整。排队消息全部送达或撤回后，插件重新计时 75 毫秒，忽略已撤回的内容。期间没有新消息后，按原顺序合并全部未提交消息，用原目标重新判断，无需等待旧请求返回。被替代的请求记录为 `superseded`，新请求会再次记录此前的消息 ID。手动编辑、暂停或清除目标会取消请求并清空队列。
+The official Session panel now includes a Goal status section with the live goal duration, rounds used / limit, and a line chart of model requests per round. Duration includes pauses. The chart shows an empty state before the first round. Completing or clearing the goal hides the section along with the native Goal bar. Each round counts the model steps (`step/start`) it carries, and an in-progress round is counted immediately. Each new goal starts with an empty chart.
 
-每批用户消息触发的目标调整请求结束后，插件在 `$DSH_HOME/plugin/data/goal-verifier/adjustments/` 下按会话追加一行 JSONL。用 `messageIds` 关联原消息，查看请求开始时间、耗时（毫秒）、模型、目标版本和 Token 用量。模型判定见 `decision`，实际结果见 `outcome`。例如 `unchanged` 表示模型明确保留目标，`invalid_output`、`timeout` 和 `request_failed` 表示未获得有效判定。成功修改后记录 `appliedRevision`。未返回用量时 `usage` 为 `null`。日志不包含消息正文、目标原文或模型回复。
+## Goal adjustment logs
 
-## 与 DSH 原生 Goal 对比
+Queuing user input immediately cancels any in-flight adjustment. The 75 ms timer restarts once queued input is admitted or withdrawn. Only admitted messages enter the adjustment request. After that quiet period the plugin rechecks all uncommitted messages in order against the original objective, without waiting for the old response. Superseded requests log `superseded`. The replacement request includes the earlier message IDs again. Manual edits, pausing, and goal removal cancel the request and clear the queue.
 
-| 行为 | 本插件 | DSH 原生 0.4.0-rc.1 |
+Each finished adjustment batch appends one JSONL record per request under `$DSH_HOME/plugin/data/goal-verifier/adjustments/`, grouped by session. Use `messageIds` to match messages to the start time, duration in milliseconds, model, goal revision, and token usage. Compare the model's `decision` with the actual `outcome`. An explicit `unchanged` differs from `invalid_output`, `timeout`, or `request_failed`. Successful edits include `appliedRevision`. Missing `usage` is recorded as `null`. Logs omit message bodies, objectives, and model replies.
+
+## Compared with native Goal
+
+| Behavior | Goal Runner | Native DSH 0.4.0-rc.1 |
 |---|---|---|
-| 完成判定 | 独立校验器判断继续、完成或阻塞 | 主 Agent 调用 `update_goal` |
-| 中途补充要求 | 单独判断新消息是否改变目标 | 用户明确要求后由主 Agent 编辑 |
-| 继续工作 | 根据最新目标和交接提示继续 | 在原会话追加目标与轮次 |
+| Completion | Separate verifier decides whether to continue, complete, or report a blocker | Main agent calls `update_goal` |
+| Follow-up requests | Separate check for changes to the objective | Main agent edits on explicit request |
+| Resuming | Updated objective and handoff | Goal and turn reminder appended to the conversation |
 
-[专用摘要](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/prompts/goal-work-summary.md)和最终答复交给[校验器](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/prompts/verifier-system.md)。连续两次没有实质进展时，校验器会建议换策略。外部任务没有完成通知时，主 Agent 会主动轮询。
+[Work summaries](https://github.com/Kinsman4249/dsh-goal-verifier/blob/main/prompts/goal-work-summary.md) and final answers go to the [verifier](https://github.com/Kinsman4249/dsh-goal-verifier/blob/main/prompts/verifier-system.md). After two attempts without substantive progress it suggests a different strategy. The agent polls external work when completion notifications are unavailable.
 
 <details>
-<summary>与 Codex 和 ZCode 的完整对比</summary>
+<summary>Full comparison with Codex and ZCode</summary>
 
-| 对比项 | 本项目 | DSH 原生 | Codex | ZCode |
-| --- | --- | --- | --- | --- |
-| 谁判断完成 | 独立 Verifier，三态判定 | 主 Agent 调用 `update_goal` | 主 Agent 调用 `update_goal` | 独立 Verifier，判定是否通过 |
-| 判断依据 | 当前 Goal 的精简记录 | 会话上下文和工具结果 | 主 Agent 逐项检查实际结果 | 校验请求复用会话历史 |
-| 目标变更 | 自动识别用户消息，也可手动编辑 | 用户明确要求后可由主 Agent 编辑 | 用户编辑后通知主 Agent | 可用 `/goal replace` 替换 |
-| 如何继续 | 最新目标和专用交接提示词 | 在原会话追加目标和轮次 | 提醒核对进展、预算和完成条件 | 在原会话追加判定理由和下一步建议 |
-| 遇到阻塞 | 无法自主推进时可直接判定阻塞 | 默认要求同一障碍持续至少 3 轮 | 要求同一障碍连续出现至少 3 轮 | 判为未通过，给出解除阻塞的建议 |
+| Aspect | This plugin | Native DSH | Codex | ZCode |
+|---|---|---|---|---|
+| Completion decision | Independent three-way verdict | Main agent calls `update_goal` | Main agent calls `update_goal` | Independent pass/fail verdict |
+| Evidence | Condensed record for this goal | Session context and tool results | Main agent checks actual results against each requirement | Verifier reuses session history |
+| Goal changes | Automatic from user messages or manual edits | Main agent can edit on explicit request | User edits notify the main agent | Users can run `/goal replace` |
+| Continuation | Latest objective and a dedicated handoff | Appends objective and round count to the session | Prompts for progress, budget, and completion checks | Appends the reason and suggested next action to the session |
+| Blockers | Can block as soon as independent work is exhausted | Same blocker for at least 3 consecutive rounds by default | Same blocker for at least 3 consecutive turns | Failed check with a suggested way to unblock |
 
 </details>
 
-## 来源与许可
+## Sources and licensing
 
-本项目的原创代码、提示词和文档采用 [MITNC-1.0](LICENSE)。源自 DeepSeek Harness 的代码保留 MIT 许可证，不受 MITNC-1.0 的附加限制。上表依据以下源码版本。
+Original code, prompts, and documentation are licensed under [MITNC-1.0](LICENSE). The upstream portions from DeepSeek Harness retain their MIT license and are exempt from the additional MITNC-1.0 restrictions. The comparison uses the following source revisions.
 
-- [DeepSeek Harness 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/tree/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/goal) · 续跑调度部分改编自原生 Goal 驱动，保留 [DeepSeek 的 MIT 声明](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/docs/THIRD_PARTY_NOTICES.md)。
-- [Codex ef5c017](https://github.com/openai/codex/tree/ef5c0178b76343c8727a907f4ea56066b95fc2a7/codex-rs/ext/goal) · 参考持续执行和完成审计设计。[Apache-2.0](https://github.com/openai/codex/blob/ef5c0178b76343c8727a907f4ea56066b95fc2a7/LICENSE)
-- [ZCode 4.2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/runtime/methods/target-completion-verification.ts) · 参考独立校验和对话内校验记录设计。[Apache-2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/LICENSE)
-
-## Local fork
-
-This repo is the Kinsman4249 fork of `iBobby-DSH-Plugins/dsh-goal-verifier`.
-`origin` is the fork and `upstream` is the base repo. The fork is pinned at
-upstream commit `f34c7ca`, package version 0.6.0. Local changes: fork
-AGENTS/CHANGELOG/README notes and the malware-review directive.
-
-Install it as a local DSH bundle:
-
-```bash
-dsh plugin --profile <profile> add ~/github/dsh-goal-verifier
-```
-
-Upstream 0.6.0 declares `engines.dsh` for 0.4.0-rc.1 and matching peer ranges,
-uses `@deepseek-ai/dsh-llm/types` declarations, handles `detached` job events,
-and adapts summary budgets to 0.4.0-rc.1. Verified against 0.4.0-rc.1 runtime
-packages (129 tests pass). Refresh only when a DSH update causes an
-incompatibility; see `AGENTS.md`.
-
-Legacy branch `linux-0.3` keeps the old fork pin at commit `f1c2af0`
-(package 0.2.1, engines rc.1/rc.2/rc.4/rc.5) for Linux web on DSH
-0.3.0-rc.4/rc.5.
+- [DeepSeek Harness 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/tree/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/goal) - Parts of the continuation scheduler are adapted from the native Goal driver. See [DeepSeek's MIT notice](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/docs/THIRD_PARTY_NOTICES.md).
+- [Codex ef5c017](https://github.com/openai/codex/tree/ef5c0178b76343c8727a907f4ea56066b95fc2a7/codex-rs/ext/goal) - Design reference for persistence and completion audits. [Apache-2.0](https://github.com/openai/codex/blob/ef5c0178b76343c8727a907f4ea56066b95fc2a7/LICENSE)
+- [ZCode 4.2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/runtime/methods/target-completion-verification.ts) - Design reference for independent verification and inline verification history. [Apache-2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/LICENSE)

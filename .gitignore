@@ -4,3 +4,4 @@ node_modules/
 outputs/
 .codegraph/
 AGENTS.local.md
+handoff.md

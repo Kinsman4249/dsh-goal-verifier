@@ -1,9 +1,17 @@
 {
-  "name": "dsh-goal-verifier",
+  "name": "@Kinsman4249/dsh-goal-verifier",
   "version": "0.6.0",
   "description": "Three-state post-turn goal verifier (complete / blocked / continue) for DeepSeek Harness: disables update_goal, defers verification while subagents, background jobs, or session schedules are active, and adds Goal bar wait details plus a Session Panel goal status card with a per-round request chart.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kinsman4249/dsh-goal-verifier.git"
+  },
+  "homepage": "https://github.com/Kinsman4249/dsh-goal-verifier#readme",
+  "bugs": {
+    "url": "https://github.com/Kinsman4249/dsh-goal-verifier/issues"
+  },
   "icon": "./icon.svg",
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
@@ -25,7 +33,6 @@
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
-    "README.en.md",
     "prompts",
     "docs"
   ],

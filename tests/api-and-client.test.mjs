@@ -33,7 +33,7 @@ function loadClientBundle() {
   runInNewContext(readFileSync(join(root, 'lib/client.js'), 'utf8'), {
     window: { __ModuleLoader__: { load(value) { registration = value } } },
   })
-  assert.equal(registration?.id, 'dsh-goal-verifier')
+  assert.equal(registration?.id, '@Kinsman4249/dsh-goal-verifier')
   const req = createRequire(import.meta.url)
   return registration.factory(specifier => specifier === '@deepseek-ai/dsh-client-ui-primitives' ? {} : req(specifier))
 }

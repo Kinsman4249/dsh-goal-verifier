@@ -53,7 +53,7 @@ await build({
   deps: { neverBundle: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'] },
   outputOptions: {
     entryFileNames: 'client.js',
-    banner: 'window.__ModuleLoader__.load({ id: "dsh-goal-verifier", factory: (require) => {',
+    banner: 'window.__ModuleLoader__.load({ id: "@Kinsman4249/dsh-goal-verifier", factory: (require) => {',
     intro: 'var module = { exports: {} }; var exports = module.exports;',
     footer: 'return module.exports; } });',
   },
