@@ -115,3 +115,7 @@ uses `@deepseek-ai/dsh-llm/types` declarations, handles `detached` job events,
 and adapts summary budgets to 0.4.0-rc.1. Verified against 0.4.0-rc.1 runtime
 packages (129 tests pass). Refresh only when a DSH update causes an
 incompatibility; see `AGENTS.md`.
+
+Legacy branch `linux-0.3` keeps the old fork pin at commit `f1c2af0`
+(package 0.2.1, engines rc.1/rc.2/rc.4/rc.5) for Linux web on DSH
+0.3.0-rc.4/rc.5.

@@ -14,6 +14,8 @@
 - Preserved the local fork notes and malware-review directive in `AGENTS.md`.
 - Verified against 0.4.0-rc.1 runtime packages: typecheck passed and 129 tests
   passed.
+- Legacy branch `linux-0.3` preserves the old fork pin at commit `f1c2af0`
+  (package 0.2.1) for Linux web on DSH 0.3.0-rc.4/rc.5.
 
 ## [0.2.1-local.2] - 2026-12-26
 

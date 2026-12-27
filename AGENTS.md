@@ -7,6 +7,8 @@ Pinned upstream: main, `f34c7ca12d12b271e3d5cbc80c6a23fb83800a21`, package
 version 0.6.0. Local changes: fork AGENTS/CHANGELOG/README notes and the
 malware-review directive. Upstream 0.6.0 declares `engines.dsh` for
 0.4.0-rc.1 and matching 0.4.0-rc.1 peer ranges.
+- Legacy branch `linux-0.3` points at old fork commit `f1c2af0` (package
+  0.2.1, engines rc.1/rc.2/rc.4/rc.5) for Linux web on DSH 0.3.0-rc.4/rc.5.
 
 Commands:
   pnpm install
