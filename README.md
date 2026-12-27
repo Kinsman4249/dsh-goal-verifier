@@ -6,6 +6,14 @@ DSH 0.4.0-rc.1 was verified by source review, automated checks, and isolated Web
 
 Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verifier`). This repo is the Kinsman4249 fork of `iBobby-DSH-Plugins/dsh-goal-verifier`.
 
+## Changes in this fork
+
+- Package renamed to `@Kinsman4249/dsh-goal-verifier`; bundle row, client module id/build banner, test assertion, metadata, and README install URL and links updated.
+- README rewritten English-only in direct practical voice; README.en.md removed.
+- Compiled goal-execution prompt quote corrected to match its Markdown source.
+- Fork docs and malware-review directive retained.
+- Release history and tags are in [CHANGELOG.md](CHANGELOG.md); legacy `linux-0.3` keeps 0.2.1 for DSH 0.3.
+
 Plugin Node.js range: `^22.19.0 || >=24.0.0`.
 
 ## Install and use
