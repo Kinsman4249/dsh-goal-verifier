@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-27
+
+### Changed
+
+- Added a `## Pinning for cybersecurity` note to README.md explaining that upstream fork iBobby-DSH-Plugins/dsh-goal-verifier commit f34c7ca (package 0.6.0) is pinned for cybersecurity reasons and the automated tooling chain checks downloaded upstream code.
+- Genericized README install directions with direct GitHub and local-clone options using `<profile>` and `<path-to-repo>` placeholders.
+
 ## [0.8.2] - 2026-12-27
 
 ### Changed
