@@ -14,6 +14,15 @@ Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verif
 - Fork docs and malware-review directive retained.
 - Release history and tags are in [CHANGELOG.md](CHANGELOG.md); legacy `linux-0.3` keeps 0.2.1 for DSH 0.3.
 
+## DSH compatibility
+
+Tested DeepSeek Harness versions and the release/branch to use for each:
+
+| DSH version | Release/branch to use | Verification notes |
+|---|---|---|
+| `0.4.0-rc.1` | `main`, release `v0.8.0` (package `0.6.0`) | Verified by source review, automated checks, and isolated Web loading; desktop testing pending |
+| `0.3.0-rc.1` / `rc.2` / `rc.4` / `rc.5` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Legacy engines range; verified on 0.3.0-rc.4 for Linux web |
+
 Plugin Node.js range: `^22.19.0 || >=24.0.0`.
 
 ## Install and use
