@@ -14,6 +14,10 @@ Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verif
 - Fork docs and malware-review directive retained.
 - Release history and tags are in [CHANGELOG.md](CHANGELOG.md); legacy `linux-0.3` keeps 0.2.1 for DSH 0.3.
 
+## Pinning for cybersecurity
+
+This repo pins upstream fork [iBobby-DSH-Plugins/dsh-goal-verifier](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier) at commit `f34c7ca` (package version `0.6.0`) for cybersecurity reasons. The automated tooling chain checks downloaded upstream code to prevent upstream attacks, and the local repo keeps the reviewed upstream version fixed. Local fork changes on top of the pinned upstream are listed under Changes in this fork.
+
 ## DSH compatibility
 
 Tested DeepSeek Harness versions and the release/branch to use for each:
