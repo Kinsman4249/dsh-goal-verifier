@@ -31,11 +31,26 @@ Plugin Node.js range: `^22.19.0 || >=24.0.0`.
 
 ## Install and use
 
-In DSH Desktop, open Plugins -> Add plugin -> Git repository and paste this URL. Quit and reopen DSH after installation.
+### Direct from GitHub (no clone needed)
+
+In DSH Desktop, open Plugins -> Add plugin -> Git repository and paste this URL. Or use the CLI:
 
 ```text
 https://github.com/Kinsman4249/dsh-goal-verifier.git
 ```
+
+```bash
+dsh plugin --profile <profile> add git+https://github.com/Kinsman4249/dsh-goal-verifier.git
+```
+
+### From a local clone
+
+```bash
+git clone https://github.com/Kinsman4249/dsh-goal-verifier.git <path-to-repo>
+dsh plugin --profile <profile> add <path-to-repo>
+```
+
+Quit and reopen DSH after installation.
 
 Try the command below. Use `/goal pause` to pause, `/goal resume` to resume, and `/goal clear` to clear the goal.
 
