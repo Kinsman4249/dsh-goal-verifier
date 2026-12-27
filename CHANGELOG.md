@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
+### Changed
+
+- Renamed the package to `@Kinsman4249/dsh-goal-verifier`; updated the bundle row, client module id and build banner, test assertion, package metadata, and README install URL and links.
+- Rewrote README.md in English-only direct voice and removed README.en.md.
+
+### Fixed
+
+- Corrected the compiled goal-execution prompt quote to match its Markdown source.
+
 ## [0.6.0] - 2026-12-27
 
 ### Changed
