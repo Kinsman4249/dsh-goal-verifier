@@ -1,6 +1,7 @@
 // DeepSeek Harness portions: Copyright (c) 2026 DeepSeek, MIT.
 // Original contributions: Copyright (c) 2026 iBobby, MITNC-1.0.
 // See docs/THIRD_PARTY_NOTICES.md for scope and the upstream license.
+import { estimateContent, estimateMessage, estimateToolsTokens, ROLE_OVERHEAD } from '@deepseek-ai/dsh-token-meter/estimate'
 import { randomUUID } from 'node:crypto'
 import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
 import { goalRequest } from './goal-request.js'
@@ -62,11 +63,22 @@ async function summarize(ctx: HostContext, agent: Agent, signal: AbortSignal, di
   const provider = policy?.summarizationProvider ?? config?.summarizationProvider
   const model = policy?.summarizationModel ?? config?.summarizationModel
   const route = { provider: provider || target.provider, model: provider && model ? model : target.model }
-  const maxTokens = policy?.maxTokens ?? config?.maxTokens ?? 65_536
+  let maxTokens = policy?.maxTokens ?? config?.maxTokens ?? 65_536
+  const instruction = { role: 'user', content: [{ type: 'text', text: directive }] } as const
+  const toolHistory = session.toolHistory()
+  const info = await ctx.llm.resolveModelInfo?.(route.provider, route.model, signal)
+  if (info?.context) {
+    // Match Basic's output-cap margin while pricing the actual Goal directive.
+    const input = messages.reduce((sum, m) => sum + estimateMessage(m), estimateToolsTokens(header)) + estimateContent(instruction.content) + ROLE_OVERHEAD
+    const room = info.context.contextWindow - input
+    const minimum = policy?.minSummaryTokens ?? config?.minSummaryTokens ?? Math.min(16_384, maxTokens)
+    maxTokens = Math.min(maxTokens, Math.floor(room - Math.min(32_768, room / 4)))
+    if (maxTokens < minimum) throw new Error('Insufficient context for Goal summary on ' + route.provider + '/' + route.model)
+  }
   return goalRequest(ctx, {
     ...route,
-    messages: [...messages, { role: 'user', content: [{ type: 'text', text: directive }] }],
-    toolHistory: session.toolHistory(),
+    messages: [...messages, instruction],
+    toolHistory,
     ...header?.tools === undefined ? {} : { tools: [...header.tools] },
     maxTokens,
     purpose: 'compaction', sessionId: session.id, signal,

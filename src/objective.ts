@@ -17,7 +17,7 @@ interface ObjectiveSource {
   readonly maxRounds: number
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'goal-objective': ObjectiveSource
     'goal-limit': { kind: 'goal-limit'; goalId: GoalView['id']; maxRounds: number }

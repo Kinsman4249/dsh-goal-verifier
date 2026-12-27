@@ -36,7 +36,7 @@ export const GET_GOAL_DESCRIPTION = __PROMPT_GET_GOAL_DESCRIPTION__
 export const GOAL_TODO_DESCRIPTION = __PROMPT_GOAL_TODO_DESCRIPTION__
 export const GOAL_TODO_REMINDER = __PROMPT_GOAL_TODO_REMINDER__
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'todo-reminder': { kind: 'todo-reminder' } & ContextFormed
   }

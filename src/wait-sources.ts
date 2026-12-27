@@ -268,7 +268,7 @@ export function createWaitSourcesTracker(ctx: HostContext): WaitSourcesTracker {
   })
 
   const onJobEvent = (event: JobEventLike): void => {
-    if (event.type !== 'registered' && event.type !== 'settled' && event.type !== 'removed') return
+    if (event.type !== 'registered' && event.type !== 'detached' && event.type !== 'settled' && event.type !== 'removed') return
     if (event.job.owner === undefined) return
     // Defer one microtask on settlement so tool-jobs' synchronous settled
     // listener delivers owner.followup(message) before our driver reacts.
@@ -334,7 +334,7 @@ export function createWaitSourcesTracker(ctx: HostContext): WaitSourcesTracker {
     if (jobRegistry !== undefined) {
       try {
         for (const job of jobRegistry.list(sessionId)) {
-          if (job.owner !== sessionId) continue
+          if (job.attached || job.owner !== sessionId) continue
           if (job.status !== 'running' && job.status !== 'stopping') continue
           items.push({
             kind: 'job',

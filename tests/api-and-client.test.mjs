@@ -58,7 +58,7 @@ describe('HTTP / SSE wait-status API and Client UI bundle', () => {
 
     await ctx.plugin(goalVerifier)
 
-    const agent = await ctx.agentLoop.create('session-sse-1', { provider: 'mock', model: 'mock-m' })
+    const agent = (await ctx.agents.create({ sessionId: 'session-sse-1', agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
     // Pre-register a subagent so creating the goal enters waiting cleanly without firing an LLM call.
     ctx.emit('subagent/start', {
       runId: 'run-live-1',

@@ -4,7 +4,7 @@
 
 Keep the main agent working while a separate verifier checks completion and plans the next steps.
 
-DSH 0.3.0-rc.4 verified by source review, automated checks and isolated Web loading. Desktop testing on this version is pending.
+DSH 0.4.0-rc.1 verified by source review, automated checks and isolated Web loading. Desktop testing on this version is pending.
 
 Plugin Node.js range `^22.19.0 || >=24.0.0`
 
@@ -56,7 +56,7 @@ Each finished adjustment batch appends one JSONL record per request under `$DSH_
 
 ## Compared with native Goal
 
-| Behavior | Goal Runner | Native DSH 0.3.0-rc.2 |
+| Behavior | Goal Runner | Native DSH 0.4.0-rc.1 |
 |---|---|---|
 | Completion | Separate verifier decides whether to continue, complete or report a blocker | Main agent calls `update_goal` |
 | Follow-up requests | Separate check for changes to the objective | Main agent edits on explicit request |

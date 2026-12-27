@@ -273,7 +273,7 @@ describe('dedicated goal verification model store, HTTP API, and live hot switch
     assert.equal(saved.body.selectedEfforts.defaultEffort, 'high')
 
     // 5. Run a goal turn on primary/primary-big -> verifier MUST route to verifierFast/fast-judge with effort=low!
-    const agent = await ctx.agentLoop.create('session-dedicated-1', { provider: 'primary', model: 'primary-big' })
+    const agent = (await ctx.agents.create({ sessionId: 'session-dedicated-1', agentOptions: { provider: 'primary', model: 'primary-big' } })).agent
     agent.followup(createUserMessage({ content: [{ type: 'text', text: '开启 goal 任务 1' }], source: { kind: 'user' } }))
     const goal1 = await waitFor(() => ctx.goals.get(agent)?.phase === 'complete' ? ctx.goals.get(agent) : null)
     assert.equal(goal1.phase, 'complete')

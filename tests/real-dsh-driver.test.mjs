@@ -22,7 +22,7 @@ import * as toolJobs from '@deepseek-ai/dsh-tool-jobs'
 import ToolsService from '@deepseek-ai/dsh-tools'
 import { AdjustmentLog, adjustmentLogPath } from '../lib/adjustment-log.js'
 import * as goalVerifier from '../lib/index.js'
-import { GOAL_STARTUP, GOAL_CHECKPOINT, GOAL_WORK_SUMMARY, useGoalCheckpoint } from '../lib/goal-compaction.js'
+import { summarizeGoalStartup, GOAL_STARTUP, GOAL_CHECKPOINT, GOAL_WORK_SUMMARY, useGoalCheckpoint } from '../lib/goal-compaction.js'
 
 // Direct node --test runs must neither load nor write the Desktop profile.
 const previousHome = process.env.DSH_HOME
@@ -168,7 +168,7 @@ async function createRealHarness(adapterHandler, extra = {}) {
   const routes = provideOwnerRoutes(ctx)
 
   await ctx.plugin(goalVerifier)
-  const agent = await ctx.agentLoop.create('session-e2e-' + Math.random().toString(16).slice(2, 10), { provider: 'mock', model: 'mock-m' })
+  const agent = (await ctx.agents.create({ sessionId: 'session-e2e-' + Math.random().toString(16).slice(2, 10), agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
   // Desktop resolves the isolated group through the live agent's preset.
   if (extra.isolatedCompression) ctx.provide('agentPresets', {
     serviceFor: (owner, name) => owner === agent ? scope.get(name) : undefined,
@@ -357,8 +357,9 @@ describe('real DSH AgentLoop + GoalService + tool-jobs + dsh-goal-verifier E2E',
       modelTurns += 1
       if (modelTurns === 1) return toolCallChunks('c1', 'create_goal', { objective: '后台跑全量测试并汇总' })
       if (modelTurns === 2) {
-        // Start a real running background job owned by this agent.
-        ctx.jobs.start({
+        // A foreground shell becomes visible to Goal only on detach.
+        const id = ctx.jobs.start({
+          attached: true,
           kind: 'bash',
           label: 'python3 run_full_suite.py',
           owner: agent.session.id,
@@ -370,6 +371,9 @@ describe('real DSH AgentLoop + GoalService + tool-jobs + dsh-goal-verifier E2E',
             }
           },
         })
+        assert.equal(ctx.jobs.get(id, agent.session.id).attached, true)
+        ctx.jobs.detach(id, agent.session.id)
+        assert.ok(!ctx.jobs.get(id, agent.session.id).attached)
         return textChunks('全量测试已在后台启动，等待完成通知。')
       }
       return textChunks('已收到后台完成通知，全部测试通过。')
@@ -976,6 +980,19 @@ describe('clearing goals in a shared conversation', () => {
 })
 
 describe('new goal context handoff', () => {
+  it('fits the startup summary to the route and rejects insufficient output room before streaming', async () => {
+    const { ctx, agent, adapter } = await createRealHarness(() => textChunks('seed'), {
+      compression: { auto: false, maxTokens: 17_000, minSummaryTokens: 512 },
+    })
+    agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'seed' }] }))
+    await agent.whenIdle()
+    const signal = new AbortController().signal
+    await summarizeGoalStartup(ctx, agent, signal, 'small objective')
+    assert.ok(adapter.startups[0].maxTokens >= 512 && adapter.startups[0].maxTokens < 17_000)
+    await assert.rejects(summarizeGoalStartup(ctx, agent, signal, 'x'.repeat(100_000)), /Insufficient context/)
+    assert.equal(adapter.startups.length, 1)
+  })
+
   const seed = async agent => {
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'old request' }] }))
     await agent.whenIdle()

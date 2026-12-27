@@ -34,6 +34,7 @@ export interface PlanModeServiceLike {
 }
 
 export interface JobViewLike {
+  readonly attached?: boolean
   readonly id: string
   readonly kind: string
   readonly label: string
@@ -44,7 +45,7 @@ export interface JobViewLike {
 }
 
 export interface JobEventLike {
-  readonly type: 'registered' | 'output' | 'settled' | 'removed' | string
+  readonly type: 'registered' | 'detached' | 'output' | 'settled' | 'removed' | string
   readonly job: JobViewLike
 }
 

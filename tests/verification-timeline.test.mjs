@@ -247,7 +247,7 @@ describe('in-conversation verification timeline lifecycle', () => {
     }, home)
 
     const sessionId = 'session-timeline-e2e'
-    const agent = await ctx.agentLoop.create(sessionId, { provider: 'mock', model: 'mock-m' })
+    const agent = (await ctx.agents.create({ sessionId: sessionId, agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
 
     // Subscribe to SSE stream BEFORE goal starts so we observe every live transition.
     const eventsRoute = routes.get('/api/goal-verifier/events')
@@ -379,7 +379,7 @@ describe('in-conversation verification timeline lifecycle', () => {
     }, home)
 
     const sessionId = 'session-timeline-cancel'
-    const agent = await ctx.agentLoop.create(sessionId, { provider: 'mock', model: 'mock-m' })
+    const agent = (await ctx.agents.create({ sessionId: sessionId, agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
     ctx.goals.create(agent, { objective: 'Interrupt test' })
 
     await verifyStartedPromise
@@ -432,7 +432,7 @@ describe('in-conversation verification timeline lifecycle', () => {
     }, home)
 
     const sessionId = 'session-timeline-outcomes'
-    const agent = await ctx.agentLoop.create(sessionId, { provider: 'mock', model: 'mock-m' })
+    const agent = (await ctx.agents.create({ sessionId: sessionId, agentOptions: { provider: 'mock', model: 'mock-m' } })).agent
 
     // Goal 1 -> verifier returns 'blocked'.
     const g1 = ctx.goals.create(agent, { objective: 'Deploy service', maxGoalRounds: 5 })

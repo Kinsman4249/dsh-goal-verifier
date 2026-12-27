@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, it } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import GoalService from '@deepseek-ai/dsh-goal'
 import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
@@ -55,7 +56,7 @@ async function setupToolsEnv() {
     }
     const agentScope = await mintScope(agent, parentScope)
     agent.ctx = agentScope.ctx
-    ctx.agents.register(agent)
+    await registerTestAgent(ctx, agent)
     return agent
   }
 

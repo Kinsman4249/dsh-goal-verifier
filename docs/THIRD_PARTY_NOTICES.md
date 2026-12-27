@@ -12,7 +12,7 @@ and cancellation handling, are adapted from the
 [DeepSeek Harness Goal round driver](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/goal/goal-round-driver/src/index.ts).
 The [work summary request](../src/goal-compaction.ts) follows the
 [Basic compaction request](https://github.com/deepseek-ai/deepseek-harness/blob/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/compaction/compaction-basic/src/summarizer.ts)
-from the same project. The upstream license follows.
+from the same project. Its output budget follows the [DSH 0.4.0-rc.1 output cap](https://github.com/deepseek-ai/deepseek-harness/blob/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/packages/compaction/compaction-basic/src/output-cap.ts). The upstream license follows.
 
 ```text
 MIT License
