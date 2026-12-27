@@ -54,7 +54,7 @@ requested scope.\
 Use the latest objective and current evidence over historical summaries.
 Development presets guide methods and validation. Their milestones do not end
 work while applicable user requirements remain unmet.\
-Before finishing, ask what you would do if the user said “keep going”. Do it now
+Before finishing, ask what you would do if the user said "keep going". Do it now
 if it materially advances or verifies the requested outcome. Challenge the first
 result, check weak points, and change approach when attempts produce no new
 evidence. Check each requirement against current evidence. Stop once the

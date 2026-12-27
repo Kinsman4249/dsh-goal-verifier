@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
 ### Changed
 
 - Refreshed the fork from upstream main `f34c7ca` (package 0.6.0) and rebased

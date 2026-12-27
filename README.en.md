@@ -28,17 +28,17 @@ Creating a goal in an existing conversation adds one compaction request. It pres
 
 Startup compaction uses the native DSH progress row and summary sidebar. With the matching Status Bar Plus plugin, startup and pre-verification summaries show provider-reported total input and output, for example `12.3K→2.3K tokens`. Missing usage leaves the DSH estimate intact.
 
-While the goal runs, the main agent’s prompt and native `todo_write` description require full coverage, separate items for independently testable cases and a complete list on every update. Pausing, ending or clearing the goal restores the description. If DSH already sends stale TODO reminders, the plugin adapts their wording at the same interval. When the tool is unavailable the agent keeps an internal plan. The plugin imposes no TODO call restrictions and requires no changes to project TODO files.
+While the goal runs, the main agent's prompt and native `todo_write` description require full coverage, separate items for independently testable cases and a complete list on every update. Pausing, ending or clearing the goal restores the description. If DSH already sends stale TODO reminders, the plugin adapts their wording at the same interval. When the tool is unavailable the agent keeps an internal plan. The plugin imposes no TODO call restrictions and requires no changes to project TODO files.
 
-When the current goal has pending or in-progress items, the plugin buffers the main agent’s output until it sees a tool call or the response ends. A normal text-only stop triggers a retry in the same step with the checklist and the existing system prompt. Discarded replies stay out of chat, the session log and verifier input. They still consume tokens. Progress and reasoning may appear later while the plugin waits for a tool call.
+When the current goal has pending or in-progress items, the plugin buffers the main agent's output until it sees a tool call or the response ends. A normal text-only stop triggers a retry in the same step with the checklist and the existing system prompt. Discarded replies stay out of chat, the session log and verifier input. They still consume tokens. Progress and reasoning may appear later while the plugin waits for a tool call.
 
 Queued messages and automatic wakeups take priority. An immediate second stop goes to the verifier. Successful work with another tool can allow another retry, up to three per turn. Editing the objective invalidates the previous list. A fully completed list follows the usual verification path.
 
 ![Verifier accepts the calendar headings](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-goal-verifier/main/docs/images/verified-goal.webp)
 
-Click “Context compacted” before the goal review to open the work summary in the DSH sidebar. Expand “Continuing goal” to read the verifier’s continuation prompt. While the goal is incomplete, the main model resumes with the handoff and current objective. The work summary stays out of that continuation request.
+Click "Context compacted" before the goal review to open the work summary in the DSH sidebar. Expand "Continuing goal" to read the verifier's continuation prompt. While the goal is incomplete, the main model resumes with the handoff and current objective. The work summary stays out of that continuation request.
 
-On verified completion, the plugin reuses the last work summary as a DSH checkpoint and retains the final reply verbatim. Ordinary follow-ups and the next goal’s startup compaction use this shorter history. This requires no additional model call and preserves the chat log. If the summarized context has changed, the plugin leaves the current context intact.
+On verified completion, the plugin reuses the last work summary as a DSH checkpoint and retains the final reply verbatim. Ordinary follow-ups and the next goal's startup compaction use this shorter history. This requires no additional model call and preserves the chat log. If the summarized context has changed, the plugin leaves the current context intact.
 
 Verification uses additional model calls and defaults to the session model. Choose a separate verifier in Settings → Models. With dsh-codex, disable native compaction or choose a compaction model that returns text.
 
@@ -93,6 +93,6 @@ Each finished adjustment batch appends one JSONL record per request under `$DSH_
 
 Original code, prompts and documentation are licensed under [MITNC-1.0](LICENSE). The upstream portions from DeepSeek Harness retain their MIT license and are exempt from the additional MITNC-1.0 restrictions. The comparison uses the following source revisions.
 
-- [DeepSeek Harness 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/tree/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/goal) · Parts of the continuation scheduler are adapted from the native Goal driver. See [DeepSeek’s MIT notice](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/docs/THIRD_PARTY_NOTICES.md).
+- [DeepSeek Harness 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/tree/3c8592f5417a5cb74e52832ac656260f3a3b58ee/packages/goal) · Parts of the continuation scheduler are adapted from the native Goal driver. See [DeepSeek's MIT notice](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier/blob/main/docs/THIRD_PARTY_NOTICES.md).
 - [Codex ef5c017](https://github.com/openai/codex/tree/ef5c0178b76343c8727a907f4ea56066b95fc2a7/codex-rs/ext/goal) · Design reference for persistence and completion audits. [Apache-2.0](https://github.com/openai/codex/blob/ef5c0178b76343c8727a907f4ea56066b95fc2a7/LICENSE)
 - [ZCode 4.2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/apps/zcode-cli/packages/core/src/runtime/methods/target-completion-verification.ts) · Design reference for independent verification and inline verification history. [Apache-2.0](https://github.com/zai-org/ZCode/blob/82a618d43999f50b22115cfba5d602ec2c6b9e8b/LICENSE)
