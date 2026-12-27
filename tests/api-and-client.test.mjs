@@ -285,6 +285,10 @@ describe('HTTP / SSE wait-status API and Client UI bundle', () => {
     assert.ok(!setup('turn-trigger', { ...start, content: [{ type: 'text', text: 'resume' }] }))
     const linked = { outcome: 'incomplete', goalId: 'goal', revision: 2, handoffRows: { checkpoint: 45, trigger: 50 }, continuationPrompt: 'resume' }
     const source = { kind: 'goal', goalId: 'goal', revision: 2 }
+    const completed = { outcome: 'complete', completionCheckpoint: 78 }
+    assert.equal(client.handoffForRow([completed], 'compaction', { seq: 78 }), completed)
+    assert.equal(client.handoffForRow([completed], 'compaction', { seq: 79 }), undefined)
+    assert.equal(client.handoffForRow([completed], 'turn-trigger', { seq: 78 }), undefined)
     assert.equal(client.handoffForRow([linked], 'compaction', { seq: 45 }), linked)
     assert.equal(client.handoffForRow([linked], 'compaction', { seq: 46 }), undefined)
     assert.equal(client.handoffForRow([linked], 'compaction', {}), undefined)

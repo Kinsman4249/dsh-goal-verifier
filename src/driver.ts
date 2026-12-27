@@ -43,7 +43,7 @@ import type {
 } from './protocol.js'
 import { createWaitSourcesTracker } from './wait-sources.js'
 import { drivable, goalExecutionActive, isPlanModeActive } from './host-contract.js'
-import { beginStartup, recoverHandoffs, commitHandoff, summarizeGoalStartup, PendingSummaries, useGoalCheckpoint } from './goal-compaction.js'
+import { beginStartup, recoverHandoffs, commitCompletedWork, commitHandoff, summarizeGoalStartup, PendingSummaries, useGoalCheckpoint } from './goal-compaction.js'
 import type { Handoff } from './goal-compaction.js'
 import { AdjustmentLog, RequestLog } from './adjustment-log.js'
 import { GoalTodoGuard } from './goal-todo.js'
@@ -298,7 +298,7 @@ export function installGoalVerifierDriver(
         : undefined
       return {
         ...record, ...recovered, iteration, retryCount,
-        ...workSummaries?.length ? { compactions: workSummaries.map(({ text, ...metadata }) => metadata) }
+        ...workSummaries?.length ? { compactions: workSummaries.map(({ text, checkpoint, ...metadata }) => metadata) }
           : record.outcome === 'running' ? { compacting: true } : {},
       }
     })
@@ -413,7 +413,7 @@ export function installGoalVerifierDriver(
       readonly reason?: string
       readonly continuationPrompt?: string
     },
-  ): void {
+  ): GoalVerificationRecord | undefined {
     const active = state.activeVerification
     if (active === undefined || active.id !== recordId) return
     state.activeVerification = undefined
@@ -429,6 +429,7 @@ export function installGoalVerifierDriver(
     }
     verificationStore.upsert(state.agent.session.id, settled, true)
     publishStatus(state.agent.session.id)
+    return settled
   }
 
   function abortVerification(state: DriverState): void {
@@ -699,13 +700,27 @@ export function installGoalVerifierDriver(
     const { verdict } = outcome
     if (verdict.decision === 'complete') {
       ctx.logger.info(`goal-verifier: marking goal "${latest.id}" complete (${verdict.reason})`)
-      settleVerificationRecord(state, activeRecord.id, {
+      const completed = settleVerificationRecord(state, activeRecord.id, {
         outcome: 'complete',
         provider: outcome.provider,
         model: outcome.model,
         reason: verdict.reason,
       })
       ctx.goals.complete(agent, goalRef(latest))
+      // No await between completion and the atomic idle replacement. Never
+      // overwrite a newer surface or undo a successful verdict on failure.
+      if (completed && readyToDrive(state) && currentGoal(state)?.id === latest.id) {
+        try {
+          const checkpoint = commitCompletedWork(ctx, agent.session, completed)
+          if (checkpoint !== undefined) {
+            verificationStore.upsert(agent.session.id, { ...completed, completionCheckpoint: checkpoint })
+          } else {
+            ctx.logger.warn('goal-verifier: no matching completion summary for ' + agent.id + ', keeping current history')
+          }
+        } catch (error: unknown) {
+          ctx.logger.warn('goal-verifier: completion checkpoint failed for ' + agent.id + ': ' + renderThrown(error))
+        }
+      }
       setDriverStatus(state, 'idle', [])
       return
     }

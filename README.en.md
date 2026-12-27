@@ -36,7 +36,9 @@ Queued messages and automatic wakeups take priority. An immediate second stop go
 
 ![Verifier accepts the calendar headings](https://raw.githubusercontent.com/iBobby-DSH-Plugins/dsh-goal-verifier/main/docs/images/verified-goal.webp)
 
-Click “Context compacted” before the goal review to open the work summary in the DSH sidebar. Expand “Continuing goal” to read the verifier’s continuation prompt. The main model resumes with the handoff and current objective. The work summary stays out of its next request.
+Click “Context compacted” before the goal review to open the work summary in the DSH sidebar. Expand “Continuing goal” to read the verifier’s continuation prompt. While the goal is incomplete, the main model resumes with the handoff and current objective. The work summary stays out of that continuation request.
+
+On verified completion, the plugin reuses the last work summary as a DSH checkpoint and retains the final reply verbatim. Ordinary follow-ups and the next goal’s startup compaction use this shorter history. This requires no additional model call and preserves the chat log. If the summarized context has changed, the plugin leaves the current context intact.
 
 Verification uses additional model calls and defaults to the session model. Choose a separate verifier in Settings → Models. With dsh-codex, disable native compaction or choose a compaction model that returns text.
 

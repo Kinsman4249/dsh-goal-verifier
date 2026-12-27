@@ -107,6 +107,9 @@ function sanitizeRecord(raw: unknown, normalizeRunning: boolean): GoalVerificati
       && typeof item.text === 'string' && item.text.trim()
       ? [{
           turn: Number(item.turn), text: String(item.text).trim(),
+          ...clampText(item.checkpoint?.provider) && clampText(item.checkpoint?.model)
+            && typeof item.checkpoint.surface === 'string' && /^[a-f0-9]{64}$/.test(item.checkpoint.surface)
+            ? { checkpoint: { provider: item.checkpoint.provider, model: item.checkpoint.model, surface: item.checkpoint.surface } } : {},
           ...Number.isSafeInteger(item.inputTokens) && item.inputTokens >= 0
             && Number.isSafeInteger(item.outputTokens) && item.outputTokens >= 0
             ? { inputTokens: item.inputTokens, outputTokens: item.outputTokens } : {},
@@ -132,6 +135,9 @@ function sanitizeRecord(raw: unknown, normalizeRunning: boolean): GoalVerificati
     ...reasoningEffort ? { reasoningEffort } : {},
     ...reason ? { reason } : {},
     ...handoffRows ? { handoffRows } : {},
+    ...outcome === 'complete' && typeof r.completionCheckpoint === 'number'
+      && Number.isSafeInteger(r.completionCheckpoint) && r.completionCheckpoint >= 0
+      ? { completionCheckpoint: r.completionCheckpoint } : {},
     ...workSummaries.length ? { workSummaries } : {},
     ...continuationPrompt ? { continuationPrompt } : {},
     ...nextAction ? { nextAction } : {},

@@ -718,6 +718,7 @@ function sameTurnVerifications(
       || JSON.stringify(a.compactions) !== JSON.stringify(b.compactions)
       || a.handoffRows?.trigger !== b.handoffRows?.trigger
       || a.handoffRows?.checkpoint !== b.handoffRows?.checkpoint
+      || a.completionCheckpoint !== b.completionCheckpoint
       || a.continuationPrompt !== b.continuationPrompt
       || a.nextAction !== b.nextAction
       || a.startedAt !== b.startedAt
@@ -1793,11 +1794,13 @@ export function handoffForRow(
   records: readonly GoalVerificationRecord[] | undefined, key: 'compaction' | 'turn-trigger', data: ChatNodeProps['node']['data'],
 ) {
   if (!Number.isSafeInteger(data.seq)) return
-  return records?.find(record => record.outcome === 'incomplete' && record.continuationPrompt && (
-    key === 'compaction' ? record.handoffRows?.checkpoint === data.seq
-      : record.handoffRows?.trigger === data.seq && data.source?.kind === 'goal'
+  if (key === 'compaction') return records?.find(record => record.outcome === 'complete'
+    ? record.completionCheckpoint === data.seq
+    : record.outcome === 'incomplete' && record.continuationPrompt && record.handoffRows?.checkpoint === data.seq)
+  return records?.find(record => record.outcome === 'incomplete' && record.continuationPrompt &&
+        record.handoffRows?.trigger === data.seq && data.source?.kind === 'goal'
         && data.source.goalId === record.goalId && data.source.revision === record.revision
-  ))
+  )
 }
 
 // The native /goal input already shows the objective. Keep edits, errors,
@@ -1900,10 +1903,9 @@ function registerGoalRows(slots: ClientContext['slots']): void {
               () => handoffForRow(getSessionStatusSnapshot(sessionId)?.verifications, key, node.data),
               () => undefined)
             const labels = useActiveLabels()
+            // Both completion and continuation already have a pre-review row.
+            if (key === 'compaction' && record) return null
             if (!record?.continuationPrompt) return isGoalSetupRow(key, node.data) ? null : <Native {...props} />
-            // The real replacement belongs to this handoff. Its UI already
-            // appears in the preceding turn and the continuing-goal card.
-            if (key === 'compaction') return null
             const data = { ...node.data, content: [{ type: 'text', text: record.continuationPrompt }] }
             return <Native {...props} node={{ ...node, data }}
               t={(id, ...args) => id === 'message.trigger.explanation' ? labels.verifyHandoffLabel : t(id, ...args)} />

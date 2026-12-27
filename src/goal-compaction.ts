@@ -2,12 +2,12 @@
 // Original contributions: Copyright (c) 2026 iBobby, MITNC-1.0.
 // See docs/THIRD_PARTY_NOTICES.md for scope and the upstream license.
 import { estimateContent, estimateMessage, estimateToolsTokens, ROLE_OVERHEAD } from '@deepseek-ai/dsh-token-meter/estimate'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
 import { goalRequest } from './goal-request.js'
 import type { RequestLog } from './adjustment-log.js'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { GoalVerificationRecord, SummaryMetadata } from './protocol.js'
+import type { GoalVerificationRecord, WorkSummary } from './protocol.js'
 import type { TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionEventInput, SessionSeq } from '@deepseek-ai/dsh-session'
 import { GOAL_EXECUTION, escapeGoalPromptText } from './verifier.js'
@@ -146,16 +146,17 @@ export function beginStartup(session: Session, turn: number) {
   return session.append('compaction/start', { compactionId: CompactionId(randomUUID()), turn })
 }
 
-/** Startup already owns a visible DSH transaction. A verifier handoff has no
- * summarizer call here and continues to land in a single atomic batch. */
+/** Startup already owns a visible DSH transaction. Other replacements land
+ * in one atomic batch. An idle completion keeps the original final answer. */
 export function commitHandoff(
-  ctx: HostContext, session: Session, turn: number,
+  ctx: HostContext, session: Session, turn: number | null,
   handoff: Omit<Handoff, 'recordId'> & { usage?: TokenUsage; maxTokens?: number },
   opening?: SessionEvent<'compaction/start'>,
 ): number | undefined {
   const nodes = session.surface.nodes
   const first = nodes[0] !== undefined && session.eventAt(nodes[0])?.type === 'system/message' ? 1 : 0
-  const shadowedSeqs = nodes.slice(first)
+  const limit = turn === null ? nodes.length - 1 : nodes.length
+  const shadowedSeqs = nodes.slice(first, limit)
   const start = shadowedSeqs[0]
   const end = shadowedSeqs.at(-1)
   if (start === undefined || end === undefined) throw new Error('No completed work to replace')
@@ -165,7 +166,7 @@ export function commitHandoff(
     source: compactCheckpointSource(compactionId),
     content: [{ type: 'text', text: handoff.continuationPrompt }],
   })
-  const shadowedTokenCount = ctx.get('tokenMeter')?.measure(session).nodes.slice(first)
+  const shadowedTokenCount = ctx.get('tokenMeter')?.measure(session).nodes.slice(first, limit)
     .reduce((sum, node) => sum + node.tokens, 0) ?? 0
   const offset = Number(session.seq)
   const begin: SessionEventInput[] = opening ? [] : [['compaction/start', lifecycle]]
@@ -188,6 +189,25 @@ export function commitHandoff(
   return committed[begin.length + 1]?.seq
 }
 
+// Event identities are immutable. Check the entire ordered surface, since
+// a manual compaction may replace a prefix while leaving the answer in place.
+function surfaceDigest(session: Session): string {
+  return createHash('sha256').update(JSON.stringify(session.surface.nodes)).digest('hex')
+}
+
+export function commitCompletedWork(ctx: HostContext, session: Session, record: GoalVerificationRecord) {
+  const summary = record.workSummaries?.find(item => item.turn === record.turn)
+  const last = session.surface.nodes.at(-1)
+  const answer = last === undefined ? undefined : session.eventAt(last)
+  if (record.outcome !== 'complete' || !summary?.checkpoint || !summary.items
+    || answer?.type !== 'assistant/message' || answer.data.interrupted
+    || answer.data.message.content.some(block => block.type === 'tool-call')
+    || summary.checkpoint.surface !== surfaceDigest(session)) return
+  return commitHandoff(ctx, session, null, {
+    provider: summary.checkpoint.provider, model: summary.checkpoint.model, continuationPrompt: summary.text,
+  })
+}
+
 /** A user follow-up or native wake-up can start another turn before the
  * verifier runs. Capture each completed prefix while it is still current.
  * Failures are observed even if the owner is cancelled before review.
@@ -195,12 +215,13 @@ export function commitHandoff(
 export class PendingSummaries {
   constructor(private readonly log?: RequestLog) {}
   private abort = new AbortController()
-  private readonly work = new Map<number, Promise<(SummaryMetadata & { text: string }) | { error: unknown }>>()
+  private readonly work = new Map<number, Promise<WorkSummary | { error: unknown }>>()
 
   capture(ctx: HostContext, agent: Agent, turn: number): void {
     if (this.work.has(turn)) return
     const signal = this.abort.signal
     const session = agent.session
+    const surface = surfaceDigest(session)
     const nodes = session.surface.nodes
     const first = nodes[0] !== undefined && session.eventAt(nodes[0])?.type === 'system/message' ? 1 : 0
     const last = nodes.at(-1)
@@ -209,7 +230,9 @@ export class PendingSummaries {
     const tokens = ctx.get('tokenMeter')?.measure(session).nodes.slice(first, end).reduce((sum, node) => sum + node.tokens, 0)
     const result = ctx.agents.withoutInitiator(() => summarize(ctx, agent, signal, GOAL_WORK_SUMMARY, true, this.log))
     this.work.set(turn, result.then(
-      ({ continuationPrompt: text, usage }) => ({ turn, text, items, tokens, ...summaryUsage(usage) }),
+      ({ continuationPrompt: text, usage, provider, model }) => ({
+        turn, text, items, tokens, ...summaryUsage(usage), checkpoint: { provider, model, surface },
+      }),
       (error: unknown) => ({ error }),
     ))
   }

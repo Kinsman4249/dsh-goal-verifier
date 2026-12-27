@@ -314,6 +314,10 @@ describe('in-conversation verification timeline lifecycle', () => {
     assert.equal(meta.turn, 1)
     assert.ok(meta.items > 0)
     assert.equal(meta.text, undefined)
+    assert.equal(meta.checkpoint, undefined)
+    const completion = finalStatus.verifications[1].completionCheckpoint
+    assert.equal(events.find(e => e.seq === completion).data.source.kind, 'compact-checkpoint')
+    assert.notEqual(completion, handoffRows.checkpoint)
     assert.equal(meta.inputTokens, 300)
     assert.equal(meta.outputTokens, 11)
     const summaryQuery = '&record=' + encodeURIComponent(legacy.id) + '&turn=1'
@@ -354,6 +358,8 @@ describe('in-conversation verification timeline lifecycle', () => {
     assert.deepEqual(coldStatus.verifications[0].handoffRows, handoffRows)
     assert.deepEqual(coldStatus.verifications[0].compactions[0], meta)
     assert.equal(coldStatus.verifications[1].outcome, 'complete')
+    assert.equal(coldStatus.verifications[1].completionCheckpoint, completion)
+    assert.equal(coldStatus.verifications[1].compactions[0].checkpoint, undefined)
   })
 
   it('immediately settles running verification as cancelled when user interrupts mid-verification', async () => {

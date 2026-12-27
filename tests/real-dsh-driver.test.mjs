@@ -265,7 +265,12 @@ describe('real DSH AgentLoop + GoalService + tool-jobs + dsh-goal-verifier E2E',
     assert.equal(systems(adapter.requests[2]).match(/Active Goal execution/g).length, 1)
     agent.followup(createUserMessage({ content: [{ type: 'text', text: '谢谢' }], source: { kind: 'user' } }))
     await agent.whenIdle()
-    assert.match(systems(adapter.requests.at(-1)), /earlier instructions from goal-verifier:execution no longer apply/)
+    const ordinary = adapter.requests.at(-1)
+    assert.doesNotMatch(systems(ordinary), /Active Goal execution|keep going/)
+    assert.equal(ordinary.messages.filter(m => m.role === 'system')[0].source.reset, true)
+    assert.match(requestText(ordinary), /private work evidence.*已完成核心修复并通过全部测试。.*谢谢/s)
+    assert.doesNotMatch(requestText(ordinary), /goal_objective|goal_execution|relevant previous evidence/)
+    assert.equal(ordinary.messages.some(m => m.role === 'tool'), false)
     const first = adapter.requests[0]
     assert.equal(first.tools.find(t => t.name === 'create_goal')?.description, goalVerifier.CREATE_GOAL_DESCRIPTION)
     assert.doesNotMatch(JSON.stringify(first.messages.filter(m => m.role === 'system')), /# Rapid Prototyping and Feasibility/)
@@ -1033,7 +1038,8 @@ describe('new goal context handoff', () => {
     assert.doesNotMatch(requestText(work[2]), /relevant previous evidence/)
     assert.equal(adapter.adjustments.length, 0)
     const summaries = agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary')
-    assert.equal(summaries.length, 2)
+    assert.equal(summaries.length, 3)
+    assert.equal(summaries[2].data.summary[0].text, 'private work evidence')
     assert.deepEqual(summaries[0].data.usage, { inputTokens: 50, cacheReadTokens: 500, cacheWriteTokens: 100, outputTokens: 27 })
     assert.equal(summaries[0].data.maxTokens, 8096)
     assert.equal(summaries[1].data.usage, undefined)
@@ -1059,14 +1065,19 @@ describe('new goal context handoff', () => {
     assert.equal(adapter.startups.length, 2)
     assert.equal(adapter.requests.length, 3)
     const lifecycle = agent.session.snapshotEvents().filter(e => e.type.startsWith('compaction/'))
-    assert.deepEqual(lifecycle.map(e => e.type), ['compaction/start', 'compaction/summary', 'compaction/end'])
-    assert.ok(lifecycle.every(e => e.data.compactionId === pending[0].data.compactionId))
+    assert.deepEqual(lifecycle.map(e => e.type), [
+      'compaction/start', 'compaction/summary', 'compaction/end',
+      'compaction/start', 'compaction/summary', 'compaction/end',
+    ])
+    assert.ok(lifecycle.slice(0, 3).every(e => e.data.compactionId === pending[0].data.compactionId))
+    assert.equal(lifecycle[3].data.turn, null)
+    assert.notEqual(lifecycle[3].data.compactionId, pending[0].data.compactionId)
     const checkpoint = agent.session.eventAt(lifecycle[1].seq + 1)
     assert.deepEqual(checkpoint.sourceEventSeqs.slice(0, 2), [pending[0].seq, lifecycle[1].seq])
     assert.match(requestText(adapter.requests[1]), /revised handoff/)
     assert.match(requestText(adapter.requests[1]), /revised scope/)
     assert.doesNotMatch(requestText(adapter.requests[1]), /initial request|stale startup/)
-    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 1)
+    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 2)
   })
 
   it('keeps history and disarms on invalid startup output', async () => {
@@ -1112,13 +1123,14 @@ describe('new goal context handoff', () => {
     const lifecycle = agent.session.snapshotEvents().filter(e => e.type.startsWith('compaction/'))
     assert.deepEqual(lifecycle.map(e => e.type), [
       'compaction/start', 'compaction/end', 'compaction/start', 'compaction/summary', 'compaction/end',
+      'compaction/start', 'compaction/summary', 'compaction/end',
     ])
     assert.ok(lifecycle[1].data.error)
     assert.equal(lifecycle[0].data.compactionId, lifecycle[1].data.compactionId)
     assert.notEqual(lifecycle[0].data.compactionId, lifecycle[2].data.compactionId)
     assert.match(requestText(adapter.requests[1]), /current evidence/)
     assert.doesNotMatch(requestText(adapter.requests[1]), /obsolete handoff|withdrawn scope/)
-    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 1)
+    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 2)
   })
 })
 
@@ -1233,8 +1245,63 @@ describe('goal turn-end context pressure', () => {
     assert.doesNotMatch(requestText(secondReview), /finish checks/)
     assert.equal(requestText(secondReview).match(/private work evidence/g).length, 2)
     assert.ok(agent.session.snapshotEvents().some(e => e.type === 'tool/result'))
-    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 1)
+    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 2)
     assert.doesNotMatch(JSON.stringify((await fetchStatus(routes, agent.id)).body), /private work evidence/)
+  })
+
+  it('commits only the last reviewed prefix before ordinary chat, preserving the exact final message', async () => {
+    let reviews = 0, steps = 0, summaries = 0
+    const { ctx, agent, adapter } = await createRealHarness(opts => {
+      if (opts.purpose === 'goal-verifier') return ++reviews === 1 ? resumeWork() : verified()
+      if (++steps === 2) return toolCallChunks('check', 'read_state', {})
+      return textChunks(steps === 1 ? 'previous reply' : 'delivered answer')
+    }, { summarize: () => textChunks('work evidence ' + ++summaries) })
+    registerAction(ctx, 'read_state', async () => 'raw observations')
+    ctx.goals.create(agent, { objective: 'check and deliver' })
+    await waitFor(() => ctx.goals.get(agent)?.phase === 'complete')
+    const events = agent.session.snapshotEvents()
+    const answer = events.findLast(e => e.type === 'assistant/message')
+    const checkpoint = events.findLast(e => e.type === 'user/message' && e.data.source.kind === 'compact-checkpoint')
+    const summary = events.findLast(e => e.type === 'compaction/summary')
+    assert.equal(events.findLast(e => e.type === 'compaction/start').data.turn, null)
+    assert.equal(summary.data.summary[0].text, 'work evidence 2')
+    assert.equal(summary.data.model, adapter.summaries.at(-1).model)
+    assert.equal(checkpoint.surfaceOp.op, 'replace')
+    assert.ok(summary.data.shadowedSeqs.includes(events.findLast(e => e.type === 'tool/result').seq))
+    assert.ok(!summary.data.shadowedSeqs.includes(answer.seq))
+    assert.deepEqual(agent.session.surface.nodes.slice(-2), [checkpoint.seq, answer.seq])
+    agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'explain the result' }] }))
+    await agent.whenIdle()
+    const next = adapter.all.at(-1)
+    assert.equal(next.messages.find(m => m.role === 'assistant').id, answer.data.message.id)
+    assert.match(requestText(next), /work evidence 2.*delivered answer.*explain the result/s)
+    assert.doesNotMatch(requestText(next), /previous reply|raw observations|finish checks|work evidence 1|goal_objective|goal_execution/)
+    assert.equal(summaries, 2)
+    assert.equal(reviews, 2)
+    ctx.goals.create(agent, { objective: 'another task' })
+    await waitFor(() => ctx.goals.get(agent)?.phase === 'complete')
+    assert.equal(adapter.startups.length, 1)
+    assert.match(requestText(adapter.startups[0]), /work evidence 2.*delivered answer/s)
+    assert.doesNotMatch(requestText(adapter.startups[0]), /raw observations|previous reply/)
+  })
+
+  it('preserves a newer manual checkpoint when retrying an earlier review', async () => {
+    let retry = false
+    const { ctx, agent, adapter } = await createRealHarness(opts => {
+      if (opts.purpose === 'goal-verifier') return retry ? verified() : textChunks('invalid')
+      if (opts.purpose === 'compaction') return textChunks('newer manual checkpoint')
+      return textChunks('final result '.repeat(80))
+    }, { compression: { auto: false } })
+    ctx.goals.create(agent, { objective: 'inspect and test' })
+    await waitFor(() => ctx.goals.get(agent)?.phase === 'blocked')
+    await ctx.compaction.compactNow(agent, new AbortController().signal)
+    const before = agent.session.deriveMessages()
+    assert.match(requestText({ messages: before }), /newer manual checkpoint/)
+    retry = true
+    ctx.goals.resume(agent, ctx.goals.get(agent))
+    await waitFor(() => ctx.goals.get(agent)?.phase === 'complete')
+    assert.equal(adapter.summaries.length, 1)
+    assert.deepEqual(agent.session.deriveMessages(), before)
   })
 
   it('keeps work intact and disarms after summary failure', async () => {
@@ -1308,6 +1375,9 @@ describe('goal turn-end context pressure', () => {
     assert.equal(adapter.requests.length, 4)
     assert.match(requestText(adapter.requests.at(-1)), /private work evidence/)
     assert.match(requestText(adapter.requests.at(-1)), /work done/)
+    const checkpoint = agent.session.deriveMessages().find(m => m.source.kind === 'compact-checkpoint')
+    assert.equal(checkpoint.content[0].text, 'private work evidence')
+    assert.equal(agent.session.snapshotEvents().filter(e => e.type === 'compaction/summary').length, 1)
   })
 })
 
@@ -1380,9 +1450,10 @@ describe('goal changes at request boundaries', () => {
 
   it('reuses retained goal context after restoring delivery state and ignores unrelated replacements', async () => {
     const { ObjectiveDelivery } = await import('../lib/objective.js')
-    const { ctx, agent } = await createRealHarness(opts => opts.purpose ? verified() : textChunks('answer'))
+    const { ctx, agent } = await createRealHarness(opts => opts.purpose
+      ? textChunks('{"decision":"blocked","reason":"needs input","continuationPrompt":""}') : textChunks('answer'))
     const task = ctx.goals.create(agent, { objective: 'one copy' })
-    await waitFor(() => ctx.goals.get(agent).phase === 'complete')
+    await waitFor(() => ctx.goals.get(agent).phase === 'blocked')
     const restored = new ObjectiveDelivery()
     assert.equal(restored.propose(agent.session, task, false), undefined)
     const different = { ...task, id: 'different' }

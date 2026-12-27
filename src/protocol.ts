@@ -17,6 +17,12 @@ export interface SummaryMetadata {
   readonly outputTokens?: number
 }
 
+export interface WorkSummary extends SummaryMetadata {
+  readonly text: string
+  /** Private provenance for reusing the exact summarized surface after a review or retry. */
+  readonly checkpoint?: { readonly provider: string; readonly model: string; readonly surface: string }
+}
+
 /** Category of an asynchronous source that can automatically wake the session. */
 export type WakeupSourceKind = 'subagent' | 'job' | 'schedule'
 
@@ -82,11 +88,13 @@ export interface GoalVerificationRecord {
   readonly continuationPrompt?: string
   /** Exact Session rows for the applied handoff. */
   readonly handoffRows?: { readonly checkpoint: number; readonly trigger: number }
+  /** Applied after completion, already displayed by the pre-review summary row. */
+  readonly completionCheckpoint?: number
   /** Public summary metadata only. */
   readonly compactions?: readonly SummaryMetadata[]
   readonly compacting?: boolean
   /** Private work evidence. Removed from public status snapshots. */
-  readonly workSummaries?: readonly (SummaryMetadata & { readonly text: string })[]
+  readonly workSummaries?: readonly WorkSummary[]
   /** Legacy display field for stored reviews from previous releases. */
   readonly nextAction?: string
   /** Epoch milliseconds when verification started. */
