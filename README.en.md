@@ -50,7 +50,7 @@ Per-session logs under `$DSH_HOME/plugin/data/goal-verifier/errors/` record fail
 
 ## Goal status in the Session panel
 
-The official Session panel now includes a Goal status section with the live goal duration, rounds used / limit, and a line chart of model requests per round. Duration ticks from goal creation and stops at completion; with no rounds yet it shows an empty state. Each round counts the model steps (`step/start`) it carries, and an in-progress round is counted immediately. Replacing or clearing the goal resets the chart.
+The official Session panel now includes a Goal status section with the live goal duration, rounds used / limit, and a line chart of model requests per round. Duration includes pauses. The chart shows an empty state before the first round. Completing or clearing the goal hides the section along with the native Goal bar. Each round counts the model steps (`step/start`) it carries, and an in-progress round is counted immediately. Each new goal starts with an empty chart.
 
 ## Goal adjustment logs
 

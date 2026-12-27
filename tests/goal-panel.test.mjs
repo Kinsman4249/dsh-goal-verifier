@@ -11,13 +11,14 @@ import * as goalVerifier from '../lib/index.js'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-function loadClientBundle() {
+function loadClientBundle({ document, react = React } = {}) {
   let registration = null
   runInNewContext(readFileSync(join(root, 'lib/client.js'), 'utf8'), {
+    document,
     window: { __ModuleLoader__: { load(value) { registration = value } } },
   })
   const req = createRequire(import.meta.url)
-  return registration.factory(specifier => req(specifier))
+  return registration.factory(specifier => specifier === 'react' ? react : req(specifier))
 }
 
 function event(seq, type, data) {
@@ -132,6 +133,54 @@ describe('Goal Session Panel projection and view', () => {
     assert.deepEqual(state.view.rounds, [{ round: 1, requests: 2 }])
     apply('user/message', goalMessage('g1', 2))
     assert.deepEqual(state.view.rounds, [{ round: 1, requests: 1 }, { round: 2, requests: 1 }])
+  })
+
+  it('hides the section on completion or clear even when the other projection is stale', () => {
+    const client = loadClientBundle()
+    const current = goalChange('g1', 'create', 1, 'active', 1, 1000)
+    const requests = { goalId: 'g1', rounds: [{ round: 1, requests: 832 }] }
+    const render = (goal, goalRoundRequests = requests) => renderToStaticMarkup(
+      React.createElement(client.GoalStatusPanelSection, {
+        useProjection: key => ({ goal, goalRoundRequests })[key],
+      }),
+    )
+
+    for (const phase of ['active', 'paused', 'blocked']) {
+      assert.match(render({ ...current, goal: { ...current.goal, phase } }), /Max 832/)
+    }
+    assert.equal(render(goalChange('g1', 'complete', 2, 'complete', 1, 2000)), '')
+    assert.equal(render(null), '')
+    assert.equal(render(current, { goalId: null, rounds: [] }), '')
+    const replacement = render(goalChange('g2', 'create', 1, 'active', 0, 3000))
+    assert.match(replacement, /No rounds yet/)
+    assert.doesNotMatch(replacement, /Max 832/)
+  })
+
+  it('owns chart styles without a dock badge or verification divider and releases them on unmount', () => {
+    const styles = new Map()
+    const effects = []
+    const client = loadClientBundle({
+      document: {
+        getElementById: id => styles.get(id) ?? null,
+        createElement: tag => ({ tag, remove() { styles.delete(this.id) } }),
+        head: { appendChild: el => styles.set(el.id, el) },
+      },
+      react: { ...React, useLayoutEffect: effect => effects.push(effect) },
+    })
+    const mount = () => {
+      renderToStaticMarkup(React.createElement(client.GoalStatusPanelSection, {
+        useProjection: key => key === 'goal' ? goalChange('g1', 'create', 1, 'active', 1, 1000)
+          : { goalId: 'g1', rounds: [{ round: 1, requests: 832 }] },
+      }))
+      return effects.pop()()
+    }
+    const closeOverlay = mount()
+    const closeDocked = mount()
+    assert.equal(styles.size, 1)
+    closeOverlay()
+    assert.match([...styles.values()][0].textContent, /\.dgv-goal-chart-line \{ fill: none; stroke: currentColor/)
+    closeDocked()
+    assert.equal(styles.size, 0)
   })
 
   it('formats goal duration, renders the metrics and chart, and freezes completed goals at completion', () => {

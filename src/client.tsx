@@ -169,7 +169,7 @@ export const LABELS_ZH = {
   panelTitle: '目标状态',
   panelDurationLabel: '持续时间',
   panelRoundsLabel: '轮数',
-  panelDurationHint: '自目标创建以来的时间；已完成的目标计至完成时',
+  panelDurationHint: '自目标创建以来的时间（含暂停时间）',
   panelChartTitle: '每轮请求数',
   panelChartEmpty: '暂无轮次数据',
   panelChartMax: (count: number) => `最高 ${count} 次`,
@@ -237,7 +237,7 @@ export const LABELS_EN = {
   panelTitle: 'Goal status',
   panelDurationLabel: 'Duration',
   panelRoundsLabel: 'Rounds',
-  panelDurationHint: 'Time since the goal was created; completed goals stop at completion',
+  panelDurationHint: 'Time since goal creation, including pauses',
   panelChartTitle: 'Requests per round',
   panelChartEmpty: 'No rounds yet',
   panelChartMax: (count: number) => `Max ${count}`,
@@ -1034,6 +1034,8 @@ export function GoalStatusPanelView({
   readonly rounds: readonly GoalRoundRequestPoint[]
   readonly now: number
 }) {
+  // The panel can outlive every divider and dock badge, or mount without either.
+  React.useLayoutEffect(acquireStyles, [])
   const visibleRounds = normalizeGoalRounds(rounds)
   const duration = formatGoalDuration(goalDurationMs(goal, now))
   const maxRequests = visibleRounds.length === 0 ? 0 : Math.max(...visibleRounds.map(point => point.requests))
@@ -1075,17 +1077,19 @@ export function GoalStatusPanelSection({ useProjection }: SessionPanelSectionSlo
   const labels = useActiveLabels()
   const goalProjection = useProjection ? useProjection<GoalProjectionValue>('goal') : undefined
   const requestsProjection = useProjection ? useProjection<GoalRoundRequestsProjection>('goalRoundRequests') : undefined
-  const goal = normalizeGoalProjection(goalProjection)
+  // Match the native GoalBar. Completion leaves the goal in the session
+  // projection, while a clear may reach the two projections separately.
+  const goal = goalProjection?.goal?.phase === 'complete' || requestsProjection?.goalId === null
+    ? null
+    : normalizeGoalProjection(goalProjection)
   const [now, setNow] = useState(() => Date.now())
   const goalId = goal?.id
-  const phase = goal?.phase
   useEffect(() => {
     if (goalId === undefined) return
     setNow(Date.now())
-    if (phase === 'complete') return
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [goalId, phase])
+  }, [goalId])
   if (goal === null) return null
   const rounds = requestsProjection?.goalId === goal.id ? requestsProjection.rounds : EMPTY_GOAL_ROUNDS
   return <GoalStatusPanelView labels={labels} goal={goal} rounds={rounds} now={now} />
