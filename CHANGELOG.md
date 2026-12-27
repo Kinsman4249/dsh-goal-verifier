@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-27
+
+### Changed
+
+- Added a "Changes in this fork" section to README.md highlighting the package rename, English-only rewrite, prompt fix, fork docs, and release history.
+
 ## [0.7.0] - 2026-12-27
 
 ### Changed
