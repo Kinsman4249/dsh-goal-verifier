@@ -112,5 +112,6 @@
     "test": "node scripts/check.mjs test",
     "check:dist": "node scripts/check.mjs dist",
     "check": "node scripts/check.mjs all"
-  }
+  },
+  "author": "Kinsman4249"
 }

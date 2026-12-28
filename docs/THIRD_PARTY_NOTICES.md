@@ -1,9 +1,10 @@
 # Third-party notices
 
-Original code, modifications, prompts and documentation by iBobby are licensed
-under [MITNC-1.0](../LICENSE). Third-party material retains its original
-copyright and license terms, including when distributed in compiled form.
-MITNC-1.0 restrictions do not apply to the upstream portions described below.
+Original upstream code, prompts, and documentation by iBobby, and fork
+modifications by Kinsman4249, are licensed under [MITNC-1.0](../LICENSE).
+Third-party material retains its original copyright and license terms, including
+when distributed in compiled form. MITNC-1.0 restrictions do not apply to the
+upstream portions described below.
 
 ## DeepSeek Harness
 
