@@ -2,7 +2,7 @@
 
 Goal Runner keeps the main agent working while a separate verifier checks completion and plans the next steps.
 
-DSH 0.4.0-rc.1 was verified by source review, automated checks, and isolated Web loading. Desktop testing on this version is still pending.
+Personally tested on DSH 0.4.0-rc.1: source review, 129 automated tests, and isolated Web loading passed; desktop testing on this version is still pending.
 
 Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verifier`). This repo is the Kinsman4249 fork of [iBobby-DSH-Plugins/dsh-goal-verifier](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier).
 
@@ -24,8 +24,9 @@ Tested DeepSeek Harness versions and the release/branch to use for each:
 
 | DSH version | Release/branch to use | Verification notes |
 |---|---|---|
-| `0.4.0-rc.1` | `main`, release `v0.8.1` (package `0.6.0`) | Verified by source review, automated checks, and isolated Web loading; desktop testing pending |
-| `0.3.0-rc.1` / `rc.2` / `rc.4` / `rc.5` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Legacy engines range; verified on 0.3.0-rc.4 for Linux web |
+| `0.4.0-rc.1` | `main`, release `v0.8.1` (package `0.6.0`) | 129 tests pass; isolated Web loading verified; desktop testing pending |
+| `0.3.0-rc.4` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Linux web: pinned rc.4 test run passed 87/87 |
+| `0.3.0-rc.5` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Linux web: 87 tests passed against rc.5 runtime packages; live status, model-config, and model-efforts routes verified |
 
 Plugin Node.js range: `^22.19.0 || >=24.0.0`.
 
