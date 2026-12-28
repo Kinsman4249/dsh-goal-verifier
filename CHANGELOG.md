@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-27
+
+### Changed
+
+- Updated README.md compatibility and verification claims to personal testing only: DSH 0.4.0-rc.1 (129 tests and isolated Web loading; desktop pending), 0.3.0-rc.4 Linux web (87/87 tests), and 0.3.0-rc.5 Linux web (87 tests plus live status/model routes); removed unverified rc.1/rc.2 legacy claims.
+- Updated LICENSE copyright holder, package.json author, and THIRD_PARTY_NOTICES attribution to Kinsman4249/Ethan Antonio while preserving upstream attribution.
+
 ## [0.8.3] - 2026-12-27
 
 ### Changed
