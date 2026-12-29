@@ -113,8 +113,7 @@ Each finished adjustment batch appends one JSONL record per request under `$DSH_
 
 [Work summaries](https://github.com/Kinsman4249/dsh-goal-verifier/blob/main/prompts/goal-work-summary.md) and final answers go to the [verifier](https://github.com/Kinsman4249/dsh-goal-verifier/blob/main/prompts/verifier-system.md). After two attempts without substantive progress it suggests a different strategy. The agent polls external work when completion notifications are unavailable.
 
-<details>
-<summary>Full comparison with Codex and ZCode</summary>
+#### Full comparison with Codex and ZCode
 
 | Aspect | This plugin | Native DSH | Codex | ZCode |
 |---|---|---|---|---|
@@ -123,8 +122,6 @@ Each finished adjustment batch appends one JSONL record per request under `$DSH_
 | Goal changes | Automatic from user messages or manual edits | Main agent can edit on explicit request | User edits notify the main agent | Users can run `/goal replace` |
 | Continuation | Latest objective and a dedicated handoff | Appends objective and round count to the session | Prompts for progress, budget, and completion checks | Appends the reason and suggested next action to the session |
 | Blockers | Can block as soon as independent work is exhausted | Same blocker for at least 3 consecutive rounds by default | Same blocker for at least 3 consecutive turns | Failed check with a suggested way to unblock |
-
-</details>
 
 ## Sources and licensing
 

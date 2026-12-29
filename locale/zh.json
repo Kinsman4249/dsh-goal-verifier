@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Goal 持续执行",
+    "title": "Goal Runner",
     "description": "持续推进目标，独立核验完成情况，并根据用户消息调整目标。"
   }
 }
