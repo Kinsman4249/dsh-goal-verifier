@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-29
+
+### Changed
+
+- README comparison section converted from HTML details to a Markdown heading and the zh locale title aligned to "Goal Runner".
+
 ## [0.8.6] - 2026-12-28
 
 ## [0.8.5] - 2026-12-27
