@@ -2,7 +2,7 @@
 
 Goal Runner keeps the main agent working while a separate verifier checks completion and plans the next steps.
 
-Personally tested on DSH 0.4.0-rc.1: source review, 129 automated tests, and isolated Web loading passed; desktop testing on this version is still pending.
+Personally tested on DSH 0.4.0-rc.2 macOS desktop (2026-12-29): typecheck and 129 automated tests pass, live `/api/goal-verifier/model-config` returns HTTP 200, and the row is active after widening the DSH ranges. Earlier rc.1 testing covered source review, 129 tests, and isolated Web loading.
 
 Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verifier`). This repo is the Kinsman4249 fork of [iBobby-DSH-Plugins/dsh-goal-verifier](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier).
 
@@ -11,6 +11,7 @@ Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verif
 - Package renamed to `@Kinsman4249/dsh-goal-verifier`; bundle row, client module id/build banner, test assertion, metadata, and README install URL and links updated.
 - README rewritten English-only in direct practical voice; README.en.md removed.
 - Compiled goal-execution prompt quote corrected to match its Markdown source.
+- DSH 0.4.0-rc.2 compatibility: `engines.dsh` and DSH peer ranges widened from exact `0.4.0-rc.1` to `^0.4.0-rc.1` after upstream 0.7.0 still declared exact rc.1.
 - Fork docs and malware-review directive retained.
 - Release history and tags are in [CHANGELOG.md](CHANGELOG.md); legacy `linux-0.3` keeps 0.2.1 for DSH 0.3.
 
@@ -24,6 +25,7 @@ Tested DeepSeek Harness versions and the release/branch to use for each:
 
 | DSH version | Release/branch to use | Verification notes |
 |---|---|---|
+| `0.4.0-rc.2` | `main` (unreleased rc.2 range fix; package `0.6.0`) | macOS desktop 2026-12-29: upstream checked at 0.7.0 (still exact rc.1); fork widened `engines.dsh` and DSH peers to `^0.4.0-rc.1`; typecheck + 129 tests pass; live `/api/goal-verifier/model-config` HTTP 200; row active after recomposition |
 | `0.4.0-rc.1` | `main`, release `v0.8.5` (package `0.6.0`) | 129 tests pass; isolated Web loading verified; desktop testing pending |
 | `0.3.0-rc.4` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Linux web: pinned rc.4 test run passed 87/87 |
 | `0.3.0-rc.5` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Linux web: 87 tests passed against rc.5 runtime packages; live status, model-config, and model-efforts routes verified |

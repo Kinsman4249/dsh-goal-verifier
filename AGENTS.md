@@ -5,9 +5,13 @@ the Kinsman4249 fork, `upstream` is iBobby-DSH-Plugins/dsh-goal-verifier.
 The local package name is `@Kinsman4249/dsh-goal-verifier`.
 
 Pinned upstream: main, `f34c7ca12d12b271e3d5cbc80c6a23fb83800a21`, package
-version 0.6.0. Local changes: fork AGENTS/CHANGELOG/README notes and the
-malware-review directive. Upstream 0.6.0 declares `engines.dsh` for
-0.4.0-rc.1 and matching 0.4.0-rc.1 peer ranges.
+version 0.6.0. Local changes: fork AGENTS/CHANGELOG/README notes, the
+malware-review directive, and a DSH 0.4.0-rc.2 range fix. Upstream 0.6.0
+declares `engines.dsh` for exact 0.4.0-rc.1 and matching 0.4.0-rc.1 peer
+ranges; the fork widened `engines.dsh` and DSH peer ranges to `^0.4.0-rc.1`
+so DSH 0.4.0-rc.2 loads it. Upstream 0.7.0 (`c803632`) was checked for an
+rc.2 fix but still declares exact 0.4.0-rc.1, so it was not adopted for this
+compatibility run.
 - Legacy branch `linux-0.3` points at old fork commit `f1c2af0` (package
   0.2.1, engines rc.1/rc.2/rc.4/rc.5) for Linux web on DSH 0.3.0-rc.4/rc.5.
 
