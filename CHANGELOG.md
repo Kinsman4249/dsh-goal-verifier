@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-29
+
+### Changed
+
+- Widened `engines.dsh` and DSH peer dependency ranges from exact `0.4.0-rc.1` to `^0.4.0-rc.1`, allowing DSH 0.4.0-rc.2 to load the fork. Upstream was checked at 0.7.0 and still declares exact rc.1.
+- Regression-tested on DSH 0.4.0-rc.2 macOS desktop on 2026-12-29: typecheck + 129 tests pass; live `/api/goal-verifier/model-config` returns HTTP 200; row active after recomposition; README compatibility table updated.
+
 ## [0.8.7] - 2026-12-29
 
 ### Changed
