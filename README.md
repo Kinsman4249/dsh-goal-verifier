@@ -17,7 +17,7 @@ Package name: `@Kinsman4249/dsh-goal-verifier` (upstream package `dsh-goal-verif
 
 ## Pinning for cybersecurity
 
-This repo pins upstream fork [iBobby-DSH-Plugins/dsh-goal-verifier](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier) at commit `f34c7ca` (package version `0.6.0`) for cybersecurity reasons. The automated tooling chain checks downloaded upstream code to prevent upstream attacks, and the local repo keeps the reviewed upstream version fixed. Local fork changes on top of the pinned upstream are listed under Changes in this fork.
+This repo pins upstream fork [iBobby-DSH-Plugins/dsh-goal-verifier](https://github.com/iBobby-DSH-Plugins/dsh-goal-verifier) at commit `f34c7ca` (upstream package version `0.6.0`) for cybersecurity reasons. The automated tooling chain checks downloaded upstream code to prevent upstream attacks, and the local repo keeps the reviewed upstream version fixed. Local fork changes on top of the pinned upstream are listed under Changes in this fork.
 
 ## DSH compatibility
 
@@ -25,7 +25,7 @@ Tested DeepSeek Harness versions and the release/branch to use for each:
 
 | DSH version | Release/branch to use | Verification notes |
 |---|---|---|
-| `0.4.0-rc.2` | `main`, release `v0.8.8` (package `0.6.0`) | macOS desktop 2026-12-29: upstream checked at 0.7.0 (still exact rc.1); fork widened `engines.dsh` and DSH peers to `^0.4.0-rc.1`; typecheck + 129 tests pass; live `/api/goal-verifier/model-config` HTTP 200; row active after recomposition |
+| `0.4.0-rc.2` | `main`, release `v0.8.8` (package `0.8.8`) | macOS desktop 2026-12-29: upstream checked at 0.7.0 (still exact rc.1); fork widened `engines.dsh` and DSH peers to `^0.4.0-rc.1`; typecheck + 129 tests pass; live `/api/goal-verifier/model-config` HTTP 200; row active after recomposition |
 | `0.4.0-rc.1` | `main`, release `v0.8.5` (package `0.6.0`) | 129 tests pass; isolated Web loading verified; desktop testing pending |
 | `0.3.0-rc.4` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Linux web: pinned rc.4 test run passed 87/87 |
 | `0.3.0-rc.5` | `linux-0.3` branch, package `0.2.1` (old fork commit `f1c2af0`) | Linux web: 87 tests passed against rc.5 runtime packages; live status, model-config, and model-efforts routes verified |
